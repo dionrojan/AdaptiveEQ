@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 from typing import Optional
 
+from adaptive_eq.cache import TrackCache
 from adaptive_eq.player import TrackInfo
 
 _ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
@@ -48,13 +49,27 @@ def lookup_genre_itunes(
     return genre or None
 
 
-def resolve_genre(track: TrackInfo) -> tuple[Optional[str], str]:
-    """Return (genre, source) using playerctl tag first, then iTunes lookup."""
+def resolve_genre(
+    track: TrackInfo,
+    cache: Optional[TrackCache] = None,
+) -> tuple[Optional[str], str]:
+    """Return (genre, source) using playerctl tag, SQLite cache, then iTunes."""
     if track.genre:
+        if cache is not None:
+            cache.record_play(track, track.genre, "playerctl")
         return (track.genre, "playerctl")
+
+    if cache is not None:
+        cached = cache.get(track)
+        if cached is not None:
+            cached_genre, original_source = cached
+            cache.record_play(track, cached_genre, original_source)
+            return (cached_genre, "cache")
 
     itunes_genre = lookup_genre_itunes(track.artist, track.title)
     if itunes_genre:
+        if cache is not None:
+            cache.record_play(track, itunes_genre, "itunes")
         return (itunes_genre, "itunes")
 
     return (None, "unknown")
