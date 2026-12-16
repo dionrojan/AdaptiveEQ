@@ -6,11 +6,12 @@ import sys
 from typing import Optional
 
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMainWindow,
     QMenu,
@@ -23,26 +24,63 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
-    QHeaderView,
 )
 
 from adaptive_eq.controller import AdaptiveEQController
 
+_GOLD = "#DFBA00"
+_PURPLE = "#8B5CF6"
+
 _STYLESHEET = """
 QMainWindow, QWidget#Root {
-    background-color: #0B0E14;
+    background-color: #000000;
     color: #F1F5F9;
     font-family: Inter, "Noto Sans", sans-serif;
 }
-QFrame.Panel {
-    background-color: #171C28;
+QFrame#TopBar {
+    background-color: #000000;
     border: 1px solid #2A3347;
     border-radius: 12px;
 }
+QFrame#NowPlayingCard {
+    background-color: #000000;
+    border: 1px solid #121B33;
+    border-radius: 5px;
+}
+QFrame#GenreCard {
+    background-color: #000000;
+    border: 1px solid #101624;
+    border-radius: 7px;
+}
+QFrame#RightEQCard {
+    background-color: #000000;
+    border: 1px solid #101726;
+    border-radius: 5px;
+}
+QFrame#EQCanvasBox {
+    background-color: #06070B;
+    border: 1px solid #FFFFFF;
+    border-radius: 5px;
+}
+QFrame.Panel {
+    background-color: #000000;
+    border: 1px solid #2A3347;
+    border-radius: 10px;
+}
 QFrame.SubBox {
+    background-color: #040A17;
+    border: none;
+    border-radius: 8px;
+}
+QFrame#DetectedGenreBox {
+    background-color: #090B0F;
+    border: none;
+    border-radius: 8px;
+}
+QFrame#PreampBadge {
     background-color: #1D2433;
-    border: 1px solid #252E42;
-    border-radius: 9px;
+    border: 1px solid #2A3347;
+    border-radius: 8px;
 }
 QLabel.Muted {
     color: #64748B;
@@ -62,35 +100,53 @@ QPushButton.Pill {
     background-color: #232B3D;
     color: #94A3B8;
     border: 1px solid #2A3347;
-    border-radius: 14px;
-    padding: 6px 14px;
-    font-size: 12px;
-    font-weight: 600;
+    border-radius: 13px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 500;
 }
 QPushButton.Pill:hover {
-    border-color: #22D3EE;
+    border-color: #DFBA00;
     color: #F1F5F9;
 }
-QPushButton.PillActive {
-    background-color: #22D3EE;
+QPushButton.TabActive {
+    background-color: #DFBA00;
     color: #081018;
-    border: 1px solid #22D3EE;
-    border-radius: 14px;
+    border: 1px solid #DFBA00;
+    border-radius: 5px;
     padding: 6px 14px;
     font-size: 12px;
+    font-weight: 700;
+}
+QPushButton.PillActive {
+    background-color: #DFBA00;
+    color: #081018;
+    border: 1px solid #DFBA00;
+    border-radius: 13px;
+    padding: 5px 10px;
+    font-size: 11px;
     font-weight: 700;
 }
 QPushButton.AutoOn {
     background-color: #164E63;
-    color: #22D3EE;
-    border: 1px solid #22D3EE;
-    border-radius: 14px;
+    color: #DFBA00;
+    border: none;
+    border-radius: 5px;
     padding: 6px 14px;
     font-size: 12px;
     font-weight: 700;
 }
+QPushButton.AutoOff {
+    background-color: #232B3D;
+    color: #94A3B8;
+    border: 1px solid #2A3347;
+    border-radius: 5px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 600;
+}
 QPushButton.PrimaryBtn {
-    background-color: #22D3EE;
+    background-color: #DFBA00;
     color: #081018;
     border: none;
     border-radius: 8px;
@@ -99,18 +155,20 @@ QPushButton.PrimaryBtn {
     font-weight: 700;
 }
 QPushButton.PrimaryBtn:hover {
-    background-color: #38E0FA;
+    background-color: #F0CA14;
 }
 QPushButton.SecondaryBtn {
-    background-color: #232B3D;
-    color: #CBD5E1;
-    border: 1px solid #2A3347;
+    background-color: #13162C;
+    color: #94A3B8;
+    border: none;
     border-radius: 8px;
-    padding: 8px 12px;
+    padding: 9px 12px;
     font-size: 12px;
+    font-weight: 500;
 }
 QPushButton.SecondaryBtn:hover {
-    border-color: #22D3EE;
+    color: #F1F5F9;
+    border: 1px solid #2A3347;
 }
 QSlider::groove:vertical {
     background: #232B3D;
@@ -122,12 +180,12 @@ QSlider::sub-page:vertical {
     border-radius: 3px;
 }
 QSlider::add-page:vertical {
-    background: #22D3EE;
+    background: #DFBA00;
     border-radius: 3px;
 }
 QSlider::handle:vertical {
     background: #F1F5F9;
-    border: 2px solid #22D3EE;
+    border: 2px solid #DFBA00;
     height: 14px;
     width: 14px;
     margin: 0 -5px;
@@ -145,15 +203,15 @@ QProgressBar::chunk {
     border-radius: 4px;
 }
 QTableWidget {
-    background-color: #1D2433;
+    background-color: #040A17;
     border: 1px solid #2A3347;
     border-radius: 8px;
-    gridline-color: #252E42;
+    gridline-color: #1A2234;
     color: #F1F5F9;
     font-size: 12px;
 }
 QHeaderView::section {
-    background-color: #171C28;
+    background-color: #090B0F;
     color: #94A3B8;
     border: none;
     padding: 6px 8px;
@@ -167,8 +225,58 @@ class _SignalBridge(QObject):
     state_changed = Signal()
 
 
+class _LogoWidget(QWidget):
+    """Gradient logo square with wave icon matching the FigCraft design."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(32, 32)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        grad = QLinearGradient(0, 0, 32, 32)
+        grad.setColorAt(0.0, QColor("#22D3EE"))
+        grad.setColorAt(1.0, QColor("#8B5CF6"))
+        p.setBrush(grad)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(0, 0, 32, 32, 8, 8)
+        p.setPen(QPen(QColor("#081018"), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        wave = QPainterPath(QPointF(6, 16))
+        for x, y in ((10, 16), (13, 10), (17, 22), (21, 13), (24, 16), (26, 16)):
+            wave.lineTo(x, y)
+        p.drawPath(wave)
+
+
+class _AlbumArtWidget(QWidget):
+    """Dark gradient vinyl album-art placeholder with gold center dot."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(68, 68)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        grad = QLinearGradient(0, 0, 68, 68)
+        grad.setColorAt(0.0, QColor("#1E293B"))
+        grad.setColorAt(0.5, QColor("#312E81"))
+        grad.setColorAt(1.0, QColor("#0E7490"))
+        p.setBrush(grad)
+        p.setPen(QPen(QColor("#2A3347"), 1))
+        p.drawRoundedRect(0.5, 0.5, 67, 67, 10, 10)
+
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(165, 243, 252, 165), 1.5))
+        p.drawEllipse(QPointF(34, 34), 19, 19)
+
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(_GOLD))
+        p.drawEllipse(QPointF(34, 34), 5, 5)
+
+
 class EQCurveWidget(QWidget):
-    """Paints a smooth Bezier EQ response curve across the 10 band gains."""
+    """Paints the gold Bezier EQ response curve and dB reference grid."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -191,10 +299,8 @@ class EQCurveWidget(QWidget):
         usable_w = max(1.0, w - 2 * pad_x)
         usable_h = max(1.0, h - 2 * pad_y)
 
-        # Background
-        painter.fillRect(self.rect(), QColor("#121722"))
+        painter.fillRect(self.rect(), QColor("#06070B"))
 
-        # +6, 0, -6 dB reference lines
         dashed = QPen(QColor("#222A3A"), 1, Qt.PenStyle.DashLine)
         solid = QPen(QColor("#334155"), 1, Qt.PenStyle.SolidLine)
         for ratio, pen in ((0.25, dashed), (0.5, solid), (0.75, dashed)):
@@ -218,13 +324,14 @@ class EQCurveWidget(QWidget):
             mx = (p0.x() + p1.x()) / 2.0
             path.cubicTo(QPointF(mx, p0.y()), QPointF(mx, p1.y()), p1)
 
-        painter.setPen(QPen(QColor("#22D3EE"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor(_GOLD), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawPath(path)
 
         painter.setBrush(QColor("#F1F5F9"))
-        painter.setPen(QPen(QColor("#22D3EE"), 2))
-        for p in pts:
-            painter.drawEllipse(p, 3.5, 3.5)
+        for i, p in enumerate(pts):
+            ring = QColor(_GOLD if self._gains[i] >= 0 else _PURPLE)
+            painter.setPen(QPen(ring, 2))
+            painter.drawEllipse(p, 3.8, 3.8)
 
 
 def _make_tray_icon() -> QIcon:
@@ -232,7 +339,7 @@ def _make_tray_icon() -> QIcon:
     pix.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor("#22D3EE"))
+    painter.setBrush(QColor(_GOLD))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawRoundedRect(2, 2, 28, 28, 8, 8)
     painter.setPen(QPen(QColor("#081018"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -258,8 +365,8 @@ class AdaptiveEQWindow(QMainWindow):
         self._slider_debounce.timeout.connect(self._commit_slider_gains)
 
         self.setWindowTitle("AdaptiveEQ")
-        self.setMinimumSize(940, 620)
-        self.resize(1020, 670)
+        self.setMinimumSize(980, 650)
+        self.resize(1044, 710)
         self.setWindowIcon(_make_tray_icon())
 
         self._sliders: list[QSlider] = []
@@ -271,7 +378,6 @@ class AdaptiveEQWindow(QMainWindow):
         self._setup_tray()
         self.refresh_ui()
 
-        # Periodic light refresh for EasyEffects status
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(2000)
         self._poll_timer.timeout.connect(self.refresh_ui)
@@ -291,25 +397,20 @@ class AdaptiveEQWindow(QMainWindow):
 
         # Top Bar
         topbar = QFrame()
-        topbar.setProperty("class", "Panel")
+        topbar.setObjectName("TopBar")
         top_layout = QHBoxLayout(topbar)
-        top_layout.setContentsMargins(14, 10, 14, 10)
+        top_layout.setContentsMargins(16, 10, 16, 10)
+        top_layout.setSpacing(12)
 
         title = QLabel("AdaptiveEQ")
         title.setStyleSheet("font-size: 17px; font-weight: 700; color: #F1F5F9;")
-        self._ee_badge = QLabel("EasyEffects: Checking...")
-        self._ee_badge.setStyleSheet(
-            "background: #0D2B26; border: 1px solid #134E4A; color: #34D399;"
-            "border-radius: 11px; padding: 4px 10px; font-size: 11px; font-weight: 600;"
-        )
 
+        top_layout.addWidget(_LogoWidget())
         top_layout.addWidget(title)
-        top_layout.addSpacing(8)
-        top_layout.addWidget(self._ee_badge)
         top_layout.addStretch()
 
         self._tab_now = QPushButton("Now Playing")
-        self._tab_now.setProperty("class", "PillActive")
+        self._tab_now.setProperty("class", "TabActive")
         self._tab_now.clicked.connect(lambda: self._switch_tab(0))
 
         self._tab_stats = QPushButton("Stats")
@@ -344,34 +445,42 @@ class AdaptiveEQWindow(QMainWindow):
 
         # Now Playing Card
         np_card = QFrame()
-        np_card.setProperty("class", "Panel")
-        np_card.setFixedWidth(310)
+        np_card.setObjectName("NowPlayingCard")
+        np_card.setFixedWidth(314)
         np_layout = QVBoxLayout(np_card)
-        np_layout.setContentsMargins(14, 14, 14, 14)
-        np_layout.setSpacing(10)
+        np_layout.setContentsMargins(16, 16, 16, 16)
+        np_layout.setSpacing(14)
 
         lbl_np = QLabel("NOW PLAYING")
         lbl_np.setProperty("class", "Section")
         np_layout.addWidget(lbl_np)
 
+        meta_row = QHBoxLayout()
+        meta_row.setSpacing(14)
+        meta_row.addWidget(_AlbumArtWidget())
+
+        meta_text = QVBoxLayout()
+        meta_text.setSpacing(3)
         self._song_title = QLabel("Waiting for playback...")
         self._song_title.setWordWrap(True)
-        self._song_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self._song_title.setStyleSheet("font-size: 16px; font-weight: 700; color: #F1F5F9;")
         self._song_artist = QLabel("Play a track in Spotify, VLC, or browser")
         self._song_artist.setWordWrap(True)
         self._song_artist.setProperty("class", "Secondary")
         self._song_album = QLabel("")
         self._song_album.setWordWrap(True)
         self._song_album.setProperty("class", "Muted")
-
-        np_layout.addWidget(self._song_title)
-        np_layout.addWidget(self._song_artist)
-        np_layout.addWidget(self._song_album)
+        meta_text.addWidget(self._song_title)
+        meta_text.addWidget(self._song_artist)
+        meta_text.addWidget(self._song_album)
+        meta_text.addStretch()
+        meta_row.addLayout(meta_text, 1)
+        np_layout.addLayout(meta_row)
 
         player_box = QFrame()
         player_box.setProperty("class", "SubBox")
         pb_layout = QHBoxLayout(player_box)
-        pb_layout.setContentsMargins(10, 8, 10, 8)
+        pb_layout.setContentsMargins(12, 8, 12, 8)
         self._player_src = QLabel("Source: —")
         self._player_src.setProperty("class", "Secondary")
         self._player_state = QLabel("Idle")
@@ -385,28 +494,28 @@ class AdaptiveEQWindow(QMainWindow):
 
         # Genre & Mapping Card
         gp_card = QFrame()
-        gp_card.setProperty("class", "Panel")
-        gp_card.setFixedWidth(310)
+        gp_card.setObjectName("GenreCard")
+        gp_card.setFixedWidth(314)
         gp_layout = QVBoxLayout(gp_card)
-        gp_layout.setContentsMargins(14, 14, 14, 14)
-        gp_layout.setSpacing(10)
+        gp_layout.setContentsMargins(16, 16, 16, 16)
+        gp_layout.setSpacing(12)
 
         lbl_gp = QLabel("GENRE & EQ MAPPING")
         lbl_gp.setProperty("class", "Section")
         gp_layout.addWidget(lbl_gp)
 
         genre_box = QFrame()
-        genre_box.setProperty("class", "SubBox")
+        genre_box.setObjectName("DetectedGenreBox")
         gb_layout = QVBoxLayout(genre_box)
-        gb_layout.setContentsMargins(10, 10, 10, 10)
-        gb_layout.setSpacing(3)
+        gb_layout.setContentsMargins(12, 12, 12, 12)
+        gb_layout.setSpacing(4)
         g_cap = QLabel("Detected Genre")
         g_cap.setProperty("class", "Muted")
         self._genre_val = QLabel("—")
-        self._genre_val.setStyleSheet("color: #22D3EE; font-size: 18px; font-weight: 700;")
+        self._genre_val.setStyleSheet(f"color: {_GOLD}; font-size: 18px; font-weight: 700;")
         self._genre_src = QLabel("Waiting for track")
         self._genre_src.setWordWrap(True)
-        self._genre_src.setProperty("class", "Secondary")
+        self._genre_src.setProperty("class", "Muted")
         gb_layout.addWidget(g_cap)
         gb_layout.addWidget(self._genre_val)
         gb_layout.addWidget(self._genre_src)
@@ -415,17 +524,19 @@ class AdaptiveEQWindow(QMainWindow):
         prof_box = QFrame()
         prof_box.setProperty("class", "SubBox")
         pr_layout = QHBoxLayout(prof_box)
-        pr_layout.setContentsMargins(10, 8, 10, 8)
+        pr_layout.setContentsMargins(12, 10, 12, 10)
         pr_lbl = QLabel("Applied Profile")
         pr_lbl.setProperty("class", "Secondary")
         self._profile_val = QLabel("Flat")
-        self._profile_val.setStyleSheet("font-weight: 700;")
+        self._profile_val.setStyleSheet("color: #F1F5F9; font-weight: 700; font-size: 12px;")
         pr_layout.addWidget(pr_lbl)
         pr_layout.addStretch()
         pr_layout.addWidget(self._profile_val)
         gp_layout.addWidget(prof_box)
 
-        btn_save = QPushButton("Save Custom EQ for This Song")
+        gp_layout.addStretch()
+
+        btn_save = QPushButton("Save Custom EQ")
         btn_save.setProperty("class", "PrimaryBtn")
         btn_save.clicked.connect(self._save_override)
         btn_reset = QPushButton("Reset to Genre Default")
@@ -439,22 +550,22 @@ class AdaptiveEQWindow(QMainWindow):
         gp_layout.addWidget(btn_save)
         gp_layout.addWidget(btn_reset)
         gp_layout.addWidget(self._override_hint)
-        gp_layout.addStretch()
 
         left_col.addWidget(gp_card, 1)
         layout.addLayout(left_col)
 
         # Right EQ Card
         eq_card = QFrame()
-        eq_card.setProperty("class", "Panel")
+        eq_card.setObjectName("RightEQCard")
         eq_layout = QVBoxLayout(eq_card)
-        eq_layout.setContentsMargins(16, 16, 16, 16)
-        eq_layout.setSpacing(12)
+        eq_layout.setContentsMargins(18, 18, 18, 18)
+        eq_layout.setSpacing(14)
 
         hdr_row = QHBoxLayout()
         hdr_text = QVBoxLayout()
+        hdr_text.setSpacing(2)
         eq_title = QLabel("10-Band Adaptive Equalizer")
-        eq_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        eq_title.setStyleSheet("font-size: 16px; font-weight: 700; color: #F1F5F9;")
         eq_sub = QLabel("Synced with EasyEffects • Anti-clipping headroom active")
         eq_sub.setProperty("class", "Muted")
         hdr_text.addWidget(eq_title)
@@ -463,38 +574,45 @@ class AdaptiveEQWindow(QMainWindow):
         hdr_row.addStretch()
 
         preamp_box = QFrame()
-        preamp_box.setProperty("class", "SubBox")
+        preamp_box.setObjectName("PreampBadge")
         pa_layout = QHBoxLayout(preamp_box)
-        pa_layout.setContentsMargins(10, 6, 10, 6)
+        pa_layout.setContentsMargins(12, 6, 12, 6)
         pa_lbl = QLabel("Preamp")
         pa_lbl.setProperty("class", "Muted")
         self._preamp_val = QLabel("0.0 dB")
-        self._preamp_val.setStyleSheet("color: #22D3EE; font-weight: 700; font-size: 12px;")
+        self._preamp_val.setStyleSheet(f"color: {_GOLD}; font-weight: 700; font-size: 12px;")
         pa_layout.addWidget(pa_lbl)
-        pa_layout.addSpacing(6)
+        pa_layout.addSpacing(8)
         pa_layout.addWidget(self._preamp_val)
         hdr_row.addWidget(preamp_box)
         eq_layout.addLayout(hdr_row)
 
-        self._curve_widget = EQCurveWidget()
-        eq_layout.addWidget(self._curve_widget)
+        # EQ Curve & Sliders inside crisp white-bordered #06070B box
+        eq_canvas = QFrame()
+        eq_canvas.setObjectName("EQCanvasBox")
+        canvas_layout = QVBoxLayout(eq_canvas)
+        canvas_layout.setContentsMargins(10, 10, 10, 12)
+        canvas_layout.setSpacing(6)
 
-        # 10 Vertical Sliders
+        self._curve_widget = EQCurveWidget()
+        canvas_layout.addWidget(self._curve_widget)
+
         sliders_row = QHBoxLayout()
         sliders_row.setSpacing(6)
         state = self._controller.get_state()
         for idx, freq in enumerate(state["band_labels"]):
             col = QVBoxLayout()
             col.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+            col.setSpacing(4)
 
             db_lbl = QLabel("0.0")
             db_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            db_lbl.setStyleSheet("font-size: 11px; font-weight: 600; color: #94A3B8;")
+            db_lbl.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {_GOLD};")
 
             slider = QSlider(Qt.Orientation.Vertical)
-            slider.setRange(-24, 24)  # 0.5 dB steps (-12.0 to +12.0)
+            slider.setRange(-24, 24)
             slider.setSingleStep(1)
-            slider.setMinimumHeight(170)
+            slider.setMinimumHeight(165)
             slider.valueChanged.connect(lambda val, i=idx: self._on_slider_moved(i, val))
 
             freq_lbl = QLabel(freq)
@@ -509,29 +627,37 @@ class AdaptiveEQWindow(QMainWindow):
             self._db_labels.append(db_lbl)
             self._sliders.append(slider)
 
-        eq_layout.addLayout(sliders_row, 1)
+        canvas_layout.addLayout(sliders_row, 1)
+        eq_layout.addWidget(eq_canvas, 1)
 
-        # Preset Strip
+        # Preset Strip + EasyEffects Active badge
         preset_row = QHBoxLayout()
-        preset_row.setSpacing(8)
+        preset_row.setSpacing(6)
         for profile_name in state["profiles"]:
             btn = QPushButton(profile_name)
             btn.setProperty("class", "Pill")
             btn.clicked.connect(lambda _=False, p=profile_name: self._select_preset(p))
             preset_row.addWidget(btn)
             self._preset_buttons[profile_name] = btn
+
+        self._ee_badge = QLabel("● Active")
+        self._ee_badge.setStyleSheet(
+            "background: #0D2B26; border: 1px solid #134E4A; color: #34D399;"
+            "border-radius: 12px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
+        )
         preset_row.addStretch()
+        preset_row.addWidget(self._ee_badge)
         eq_layout.addLayout(preset_row)
 
         # Footer summary bar
         footer = QFrame()
         footer.setProperty("class", "SubBox")
         ft_layout = QHBoxLayout(footer)
-        ft_layout.setContentsMargins(12, 8, 12, 8)
+        ft_layout.setContentsMargins(14, 10, 14, 10)
         self._foot_tracks = QLabel("0 Tracks Cached")
         self._foot_tracks.setProperty("class", "Secondary")
         self._foot_top = QLabel("Top Genre: —")
-        self._foot_top.setStyleSheet("color: #22D3EE; font-size: 12px; font-weight: 600;")
+        self._foot_top.setStyleSheet(f"color: {_GOLD}; font-size: 11px; font-weight: 600;")
         ft_db = QLabel("SQLite: adaptive_eq.db")
         ft_db.setProperty("class", "Muted")
         ft_layout.addWidget(self._foot_tracks)
@@ -559,7 +685,7 @@ class AdaptiveEQWindow(QMainWindow):
         k1t = QLabel("UNIQUE TRACKS")
         k1t.setProperty("class", "Section")
         self._kpi_tracks = QLabel("0")
-        self._kpi_tracks.setStyleSheet("font-size: 24px; font-weight: 700;")
+        self._kpi_tracks.setStyleSheet("font-size: 24px; font-weight: 700; color: #F1F5F9;")
         k1l.addWidget(k1t)
         k1l.addWidget(self._kpi_tracks)
 
@@ -643,8 +769,8 @@ class AdaptiveEQWindow(QMainWindow):
 
     def _switch_tab(self, index: int) -> None:
         self._stack.setCurrentIndex(index)
-        self._tab_now.setProperty("class", "PillActive" if index == 0 else "Pill")
-        self._tab_stats.setProperty("class", "PillActive" if index == 1 else "Pill")
+        self._tab_now.setProperty("class", "TabActive" if index == 0 else "Pill")
+        self._tab_stats.setProperty("class", "TabActive" if index == 1 else "Pill")
         self._repolish(self._tab_now, self._tab_stats)
         if index == 1:
             self._refresh_stats()
@@ -655,13 +781,22 @@ class AdaptiveEQWindow(QMainWindow):
             w.style().unpolish(w)
             w.style().polish(w)
 
-    def _on_slider_moved(self, index: int, raw_value: int) -> None:
-        db = raw_value / 2.0
+    def _style_slider(self, index: int, db: float) -> None:
         lbl = self._db_labels[index]
         lbl.setText(f"{db:+.1f}" if db != 0 else "0.0")
         lbl.setStyleSheet(
-            f"font-size: 11px; font-weight: 600; color: {'#22D3EE' if db > 0 else '#94A3B8'};"
+            f"font-size: 11px; font-weight: 600; color: {_GOLD if db > 0 else '#94A3B8'};"
         )
+        accent = _GOLD if db >= 0 else _PURPLE
+        self._sliders[index].setStyleSheet(
+            f"QSlider::add-page:vertical {{ background: {accent}; border-radius: 3px; }}"
+            f"QSlider::handle:vertical {{ background: #F1F5F9; border: 2px solid {accent}; "
+            f"height: 14px; width: 14px; margin: 0 -5px; border-radius: 8px; }}"
+        )
+
+    def _on_slider_moved(self, index: int, raw_value: int) -> None:
+        db = raw_value / 2.0
+        self._style_slider(index, db)
         self._curve_widget.set_gains([s.value() / 2.0 for s in self._sliders])
         self._slider_debounce.start()
 
@@ -691,20 +826,22 @@ class AdaptiveEQWindow(QMainWindow):
         state = self._controller.get_state()
 
         if state["easyeffects_running"]:
-            self._ee_badge.setText("EasyEffects Service Active")
+            self._ee_badge.setText("● Active")
+            self._ee_badge.setToolTip("EasyEffects service is running")
             self._ee_badge.setStyleSheet(
                 "background: #0D2B26; border: 1px solid #134E4A; color: #34D399;"
-                "border-radius: 11px; padding: 4px 10px; font-size: 11px; font-weight: 600;"
+                "border-radius: 12px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
             )
         else:
-            self._ee_badge.setText("EasyEffects Not Running")
+            self._ee_badge.setText("● Offline")
+            self._ee_badge.setToolTip("EasyEffects service is not running")
             self._ee_badge.setStyleSheet(
                 "background: #2B1A1D; border: 1px solid #7F1D1D; color: #FCA5A5;"
-                "border-radius: 11px; padding: 4px 10px; font-size: 11px; font-weight: 600;"
+                "border-radius: 12px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
             )
 
         self._auto_btn.setText(f"AUTO EQ: {'ON' if state['auto_eq'] else 'OFF'}")
-        self._auto_btn.setProperty("class", "AutoOn" if state["auto_eq"] else "Pill")
+        self._auto_btn.setProperty("class", "AutoOn" if state["auto_eq"] else "AutoOff")
         self._repolish(self._auto_btn)
 
         track = state["track"]
@@ -712,13 +849,13 @@ class AdaptiveEQWindow(QMainWindow):
             self._song_title.setText(track["title"] or track["display_name"])
             self._song_artist.setText(track["artist"] or "Unknown Artist")
             self._song_album.setText(track["album"] or "")
-            self._player_src.setText(f"Source: {track['player']} (MPRIS)")
+            self._player_src.setText(f"Source: {track['player']}")
             self._player_state.setText(track["status"])
 
         self._genre_val.setText(state["genre"] or "Unknown")
         if track:
-            suffix = " (custom override saved)" if state["has_override"] else ""
-            self._genre_src.setText(f"Resolved via: {state['genre_source']}{suffix}")
+            suffix = " • custom override" if state["has_override"] else ""
+            self._genre_src.setText(f"Via {state['genre_source']}{suffix}")
         else:
             self._genre_src.setText("Waiting for track")
 
@@ -728,18 +865,13 @@ class AdaptiveEQWindow(QMainWindow):
             "Using your saved EQ for this song." if state["has_override"] else ""
         )
 
-        # Update sliders without triggering valueChanged feedback loop
         for i, db in enumerate(state["gains"]):
             slider = self._sliders[i]
             if not slider.isSliderDown():
                 slider.blockSignals(True)
                 slider.setValue(int(round(db * 2)))
                 slider.blockSignals(False)
-            lbl = self._db_labels[i]
-            lbl.setText(f"{db:+.1f}" if db != 0 else "0.0")
-            lbl.setStyleSheet(
-                f"font-size: 11px; font-weight: 600; color: {'#22D3EE' if db > 0 else '#94A3B8'};"
-            )
+            self._style_slider(i, db)
         self._curve_widget.set_gains(state["gains"])
 
         for name, btn in self._preset_buttons.items():
@@ -770,7 +902,8 @@ class AdaptiveEQWindow(QMainWindow):
 
         top_genres = stats["top_genres"]
         max_plays = max((g["plays"] for g in top_genres), default=1)
-        for g in top_genres[:6]:
+        bar_colors = ("#22D3EE", "#8B5CF6", "#10B981", "#F59E0B", "#DFBA00", "#38BDF8")
+        for idx, g in enumerate(top_genres[:6]):
             row = QWidget()
             rl = QVBoxLayout(row)
             rl.setContentsMargins(0, 0, 0, 0)
@@ -785,6 +918,9 @@ class AdaptiveEQWindow(QMainWindow):
             bar.setRange(0, max_plays)
             bar.setValue(g["plays"])
             bar.setTextVisible(False)
+            bar.setStyleSheet(
+                f"QProgressBar::chunk {{ background-color: {bar_colors[idx % len(bar_colors)]}; border-radius: 4px; }}"
+            )
             rl.addLayout(hdr)
             rl.addWidget(bar)
             self._genres_container.addWidget(row)
