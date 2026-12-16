@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Optional
+from typing import Callable, Optional
 
 from adaptive_eq.cache import TrackCache
 from adaptive_eq.eq import (
@@ -33,6 +33,10 @@ class AdaptiveEQController:
         self.gains: list[float] = list(PROFILES["Flat"].gains)
         self.preamp: float = PROFILES["Flat"].preamp
         self.has_override: bool = False
+        self._on_change: Optional[Callable[[], None]] = None
+
+    def set_on_change(self, callback: Optional[Callable[[], None]]) -> None:
+        self._on_change = callback
 
     def on_track_change(self, track: TrackInfo) -> None:
         genre, source = resolve_genre(track, cache=self._cache)
@@ -46,6 +50,9 @@ class AdaptiveEQController:
 
             if self.auto_eq:
                 self._apply_for_current_locked(override)
+
+        if self._on_change is not None:
+            self._on_change()
 
         label = f"{genre} ({source})" if genre else "unknown"
         print(
