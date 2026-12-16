@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AdaptiveEQ</title>
+  <style>
+    :root {
+      --bg-page: #0B0E14;
+      --bg-window: #11151E;
+      --bg-panel: #171C28;
+      --bg-panel-alt: #1D2433;
+      --bg-chip: #232B3D;
+      --border: #2A3347;
+      --accent: #22D3EE;
+      --accent-purple: #8B5CF6;
+      --success: #10B981;
+      --text-primary: #F1F5F9;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-page);
+      color: var(--text-primary);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px;
+    }
+    .window {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--bg-window);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .topbar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-purple));
+      display: grid; place-items: center;
+    }
+    .title { font-size: 17px; font-weight: 700; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600;
+      background: #0D2B26; border: 1px solid #134E4A; color: #34D399;
+    }
+    .status-pill.offline {
+      background: #2B1A1D; border-color: #7F1D1D; color: #FCA5A5;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .nav { display: flex; align-items: center; gap: 8px; }
+    .pill-btn {
+      background: var(--bg-chip);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+    .pill-btn.active {
+      background: var(--accent); border-color: var(--accent);
+      color: #081018; font-weight: 700;
+    }
+    .pill-btn.auto-on {
+      background: #164E63; border-color: var(--accent);
+      color: var(--accent); font-weight: 700;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .col { display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-label {
+      font-size: 11px; font-weight: 700;
+      color: var(--text-muted); letter-spacing: 0.05em;
+    }
+    .now-header { display: flex; gap: 14px; align-items: center; }
+    .art {
+      width: 68px; height: 68px; flex-shrink: 0;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: linear-gradient(135deg, #1E293B, #312E81, #0E7490);
+      display: grid; place-items: center;
+    }
+    .art-ring {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 1.5px solid rgba(165, 243, 252, 0.65);
+      display: grid; place-items: center;
+    }
+    .art-core { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+    .song-title { font-size: 16px; font-weight: 700; line-height: 1.25; }
+    .song-artist { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+    .song-album { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .sub-box {
+      background: var(--bg-panel-alt);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+    .genre-box {
+      background: var(--bg-panel-alt);
+      border: 1px solid #1E3A5F;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .genre-val { font-size: 18px; font-weight: 700; color: var(--accent); }
+    .btn-primary {
+      background: var(--accent); color: #081018; border: none;
+      border-radius: 9px; padding: 10px 12px; font-size: 12px; font-weight: 700;
+      cursor: pointer; width: 100%;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-secondary {
+      background: var(--bg-chip); color: var(--text-secondary);
+      border: 1px solid var(--border);
+      border-radius: 9px; padding: 9px 12px; font-size: 12px; font-weight: 500;
+      cursor: pointer; width: 100%;
+    }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--text-primary); }
+    .eq-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .preamp-badge {
+      background: var(--bg-panel-alt); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px; font-size: 12px;
+      display: flex; gap: 8px; align-items: center;
+    }
+    .eq-canvas {
+      position: relative;
+      background: #121722;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px 14px 30px;
+      height: 290px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .eq-svg {
+      position: absolute;
+      left: 30px; right: 18px; top: 40px; height: 204px;
+      width: calc(100% - 48px);
+      pointer-events: none;
+    }
+    .sliders-row {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      height: 100%;
+      align-items: center;
+    }
+    .band {
+      display: flex; flex-direction: column; align-items: center;
+      height: 100%; justify-content: space-between;
+    }
+    .band-db { font-size: 11px; font-weight: 600; color: var(--accent); }
+    .band-db.neg { color: var(--text-secondary); }
+    .slider-wrap {
+      height: 204px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    input[type="range"].eq-slider {
+      writing-mode: vertical-lr;
+      direction: rtl;
+      width: 24px;
+      height: 196px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      background: transparent;
+    }
+    .band-freq { font-size: 11px; color: var(--text-muted); }
+    .preset-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+    .stats-footer {
+      background: var(--bg-panel-alt);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .hidden { display: none !important; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .kpi-val { font-size: 24px; font-weight: 700; color: var(--accent); margin-top: 4px; }
+    .bar-track {
+      height: 8px; background: var(--bg-chip); border-radius: 999px; overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+    .track-row {
+      background: var(--bg-panel-alt); border-radius: 8px; padding: 10px 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="window">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo">
+          <svg width="20" height="14" viewBox="0 0 20 14" fill="none">
+            <path d="M1 7H4L7 1L11 13L15 4L17 7H19" stroke="#081018" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <span class="title">AdaptiveEQ</span>
+        <span id="ee-pill" class="status-pill"><span class="dot"></span><span id="ee-text">Checking EasyEffects...</span></span>
+      </div>
+      <div class="nav">
+        <button id="tab-now" class="pill-btn active" onclick="showTab('now')">Now Playing</button>
+        <button id="tab-stats" class="pill-btn" onclick="showTab('stats')">Stats</button>
+        <button id="auto-btn" class="pill-btn auto-on" onclick="toggleAuto()">AUTO EQ: ON</button>
+      </div>
+    </div>
+
+    <div id="view-now" class="grid">
+      <div class="col">
+        <div class="card">
+          <div class="section-label">NOW PLAYING</div>
+          <div class="now-header">
+            <div class="art"><div class="art-ring"><div class="art-core"></div></div></div>
+            <div>
+              <div id="song-title" class="song-title">Waiting for playback...</div>
+              <div id="song-artist" class="song-artist">Play any song in Spotify, VLC, or browser</div>
+              <div id="song-album" class="song-album"></div>
+            </div>
+          </div>
+          <div class="sub-box">
+            <span id="player-name" style="color: var(--text-secondary);">Source: —</span>
+            <span id="player-status" style="color: var(--success); font-weight: 700;">Idle</span>
+          </div>
+        </div>
+
+        <div class="card" style="flex: 1;">
+          <div class="section-label">GENRE &amp; EQ MAPPING</div>
+          <div class="genre-box">
+            <span style="font-size: 11px; color: var(--text-muted);">Detected Genre</span>
+            <span id="genre-val" class="genre-val">—</span>
+            <span id="genre-src" style="font-size: 11px; color: var(--text-secondary);">Waiting for track</span>
+          </div>
+          <div class="sub-box">
+            <span style="color: var(--text-secondary);">Applied Profile</span>
+            <span id="profile-val" style="font-weight: 700;">Flat</span>
+          </div>
+          <button class="btn-primary" onclick="saveOverride()">Save Custom EQ for This Song</button>
+          <button class="btn-secondary" onclick="clearOverride()">Reset to Genre Default</button>
+          <div id="override-hint" style="font-size: 11px; color: var(--text-muted); text-align: center;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="eq-header">
+          <div>
+            <div style="font-size: 16px; font-weight: 700;">10-Band Adaptive Equalizer</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Synced with EasyEffects • Anti-clipping preamp active</div>
+          </div>
+          <div class="preamp-badge">
+            <span style="color: var(--text-muted);">Preamp</span>
+            <strong id="preamp-val" style="color: var(--accent);">0.0 dB</strong>
+          </div>
+        </div>
+
+        <div class="eq-canvas">
+          <svg id="eq-svg" class="eq-svg" viewBox="0 0 1000 204" preserveAspectRatio="none">
+            <line x1="0" y1="51" x2="1000" y2="51" stroke="#222A3A" stroke-dasharray="4 4" />
+            <line x1="0" y1="102" x2="1000" y2="102" stroke="#334155" />
+            <line x1="0" y1="153" x2="1000" y2="153" stroke="#222A3A" stroke-dasharray="4 4" />
+            <path id="eq-curve" d="" fill="none" stroke="#22D3EE" stroke-width="3" stroke-linecap="round" />
+          </svg>
+          <div id="sliders-row" class="sliders-row"></div>
+        </div>
+
+        <div id="preset-strip" class="preset-strip"></div>
+
+        <div class="stats-footer">
+          <span id="foot-tracks">0 Tracks Cached</span>
+          <span id="foot-top" style="color: var(--accent); font-weight: 600;">Top Genre: —</span>
+          <span>SQLite: adaptive_eq.db</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-stats" class="col hidden">
+      <div class="kpi-grid">
+        <div class="card">
+          <span class="section-label">UNIQUE TRACKS</span>
+          <div id="kpi-tracks" class="kpi-val" style="color: var(--text-primary);">0</div>
+        </div>
+        <div class="card">
+          <span class="section-label">TOTAL PLAYS</span>
+          <div id="kpi-plays" class="kpi-val">0</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-label">TOP GENRES</div>
+        <div id="stats-genres" class="col" style="gap: 10px;"></div>
+      </div>
+      <div class="card">
+        <div class="section-label">MOST PLAYED TRACKS</div>
+        <div id="stats-tracks" class="col" style="gap: 8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentState = null;
+    let gainTimer = null;
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: { "Content-Type": "application/json" } };
+      if (body !== null) opts.body = JSON.stringify(body);
+      const res = await fetch(path, opts);
+      return res.json();
+    }
+
+    function showTab(tab) {
+      document.getElementById("view-now").classList.toggle("hidden", tab !== "now");
+      document.getElementById("view-stats").classList.toggle("hidden", tab !== "stats");
+      document.getElementById("tab-now").classList.toggle("active", tab === "now");
+      document.getElementById("tab-stats").classList.toggle("active", tab === "stats");
+      if (tab === "stats") loadStats();
+    }
+
+    function drawCurve(gains) {
+      if (!gains || !gains.length) return;
+      const pts = gains.map((db, i) => {
+        const x = ((i + 0.5) / gains.length) * 1000;
+        const y = ((12 - db) / 24) * 196 + 4;
+        return [x, y];
+      });
+      let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+        const mx = (x0 + x1) / 2;
+        d += ` C ${mx.toFixed(1)} ${y0.toFixed(1)}, ${mx.toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+      }
+      document.getElementById("eq-curve").setAttribute("d", d);
+    }
+
+    function buildSliders(labels, gains) {
+      const row = document.getElementById("sliders-row");
+      if (row.children.length === labels.length) {
+        gains.forEach((db, i) => {
+          const inp = row.children[i].querySelector("input");
+          if (document.activeElement !== inp) inp.value = db;
+          const lbl = row.children[i].querySelector(".band-db");
+          lbl.textContent = (db > 0 ? "+" : "") + db.toFixed(1);
+          lbl.classList.toggle("neg", db <= 0);
+        });
+        drawCurve(gains);
+        return;
+      }
+      row.innerHTML = "";
+      labels.forEach((freq, i) => {
+        const db = gains[i];
+        const div = document.createElement("div");
+        div.className = "band";
+        div.innerHTML = `
+          <span class="band-db ${db <= 0 ? "neg" : ""}">${(db > 0 ? "+" : "") + db.toFixed(1)}</span>
+          <div class="slider-wrap">
+            <input class="eq-slider" type="range" min="-12" max="12" step="0.5" value="${db}" />
+          </div>
+          <span class="band-freq">${freq}</span>
+        `;
+        const inp = div.querySelector("input");
+        inp.addEventListener("input", () => {
+          const val = parseFloat(inp.value);
+          currentState.gains[i] = val;
+          const lbl = div.querySelector(".band-db");
+          lbl.textContent = (val > 0 ? "+" : "") + val.toFixed(1);
+          lbl.classList.toggle("neg", val <= 0);
+          drawCurve(currentState.gains);
+          clearTimeout(gainTimer);
+          gainTimer = setTimeout(async () => {
+            render(await api("/api/gains", "POST", { gains: currentState.gains }));
+          }, 120);
+        });
+        row.appendChild(div);
+      });
+      drawCurve(gains);
+    }
+
+    function render(state) {
+      currentState = state;
+      const eePill = document.getElementById("ee-pill");
+      eePill.classList.toggle("offline", !state.easyeffects_running);
+      document.getElementById("ee-text").textContent = state.easyeffects_running
+        ? "EasyEffects Service Active"
+        : "EasyEffects Not Running";
+
+      const autoBtn = document.getElementById("auto-btn");
+      autoBtn.textContent = `AUTO EQ: ${state.auto_eq ? "ON" : "OFF"}`;
+      autoBtn.classList.toggle("auto-on", state.auto_eq);
+
+      if (state.track) {
+        document.getElementById("song-title").textContent = state.track.title || state.track.display_name;
+        document.getElementById("song-artist").textContent = state.track.artist || "Unknown Artist";
+        document.getElementById("song-album").textContent = state.track.album || "";
+        document.getElementById("player-name").textContent = `Source: ${state.track.player} (MPRIS)`;
+        document.getElementById("player-status").textContent = state.track.status;
+      }
+
+      document.getElementById("genre-val").textContent = state.genre || "Unknown";
+      document.getElementById("genre-src").textContent = state.track
+        ? `Resolved via: ${state.genre_source}${state.has_override ? " (custom override saved)" : ""}`
+        : "Waiting for track";
+      document.getElementById("profile-val").textContent = state.active_profile;
+      document.getElementById("preamp-val").textContent = `${state.preamp.toFixed(1)} dB`;
+      document.getElementById("override-hint").textContent = state.has_override
+        ? "Using your saved EQ for this song."
+        : "";
+
+      buildSliders(state.band_labels, state.gains);
+
+      const strip = document.getElementById("preset-strip");
+      strip.innerHTML = "";
+      state.profiles.forEach((p) => {
+        const btn = document.createElement("button");
+        btn.className = "pill-btn" + (state.active_profile === p ? " active" : "");
+        btn.textContent = p;
+        btn.onclick = async () => render(await api("/api/preset", "POST", { profile: p }));
+        strip.appendChild(btn);
+      });
+
+      document.getElementById("foot-tracks").textContent = `${state.summary.unique_tracks} Tracks Cached`;
+      document.getElementById("foot-top").textContent = state.summary.top_genre
+        ? `Top Genre: ${state.summary.top_genre.genre} (${state.summary.top_genre.plays} plays)`
+        : "Top Genre: —";
+    }
+
+    async function toggleAuto() {
+      render(await api("/api/auto", "POST", { enabled: !currentState.auto_eq }));
+    }
+    async function saveOverride() {
+      render(await api("/api/override/save", "POST", {}));
+    }
+    async function clearOverride() {
+      render(await api("/api/override/clear", "POST", {}));
+    }
+
+    async function loadStats() {
+      const data = await api("/api/stats");
+      document.getElementById("kpi-tracks").textContent = data.unique_tracks;
+      document.getElementById("kpi-plays").textContent = data.total_plays;
+
+      const genresEl = document.getElementById("stats-genres");
+      const maxPlays = Math.max(1, ...(data.top_genres.map((g) => g.plays)));
+      genresEl.innerHTML = data.top_genres.length
+        ? data.top_genres.map((g) => `
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <strong>${g.genre}</strong>
+                <span style="color:var(--text-secondary);">${g.tracks} tracks • ${g.plays} plays</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${(g.plays / maxPlays) * 100}%"></div></div>
+            </div>
+          `).join("")
+        : `<span style="color:var(--text-muted);font-size:12px;">No genres cached yet.</span>`;
+
+      const tracksEl = document.getElementById("stats-tracks");
+      tracksEl.innerHTML = data.top_tracks.length
+        ? data.top_tracks.map((t, i) => `
+            <div class="track-row">
+              <span><strong>#${i + 1}</strong> ${t.artist ? t.artist + " - " : ""}${t.title}</span>
+              <span style="color:var(--accent);font-weight:600;">${t.genre}</span>
+              <span style="color:var(--text-secondary);">${t.plays} plays</span>
+            </div>
+          `).join("")
+        : `<span style="color:var(--text-muted);font-size:12px;">No tracks cached yet.</span>`;
+    }
+
+    async function poll() {
+      try {
+        render(await api("/api/state"));
+      } catch (_e) {}
+    }
+
+    poll();
+    setInterval(poll, 1500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+"""Central application controller connecting playerctl, genre lookup, cache, and EasyEffects."""
+
+from __future__ import annotations
+
+import threading
+from typing import Optional
+
+from adaptive_eq.cache import TrackCache
+from adaptive_eq.eq import (
+    BAND_LABELS,
+    PROFILES,
+    EasyEffectsEngine,
+    compute_preamp,
+    map_genre_to_profile,
+)
+from adaptive_eq.genre import resolve_genre
+from adaptive_eq.player import TrackInfo
+
+
+class AdaptiveEQController:
+    """Thread-safe state coordinator for track detection, EQ switching, and overrides."""
+
+    def __init__(self, cache: TrackCache, engine: EasyEffectsEngine) -> None:
+        self._cache = cache
+        self._engine = engine
+        self._lock = threading.Lock()
+
+        self.track: Optional[TrackInfo] = None
+        self.genre: Optional[str] = None
+        self.genre_source: str = "unknown"
+        self.auto_eq: bool = True
+        self.active_profile: str = "Flat"
+        self.gains: list[float] = list(PROFILES["Flat"].gains)
+        self.preamp: float = PROFILES["Flat"].preamp
+        self.has_override: bool = False
+
+    def on_track_change(self, track: TrackInfo) -> None:
+        genre, source = resolve_genre(track, cache=self._cache)
+        override = self._cache.get_override(track)
+
+        with self._lock:
+            self.track = track
+            self.genre = genre
+            self.genre_source = source
+            self.has_override = override is not None
+
+            if self.auto_eq:
+                self._apply_for_current_locked(override)
+
+        label = f"{genre} ({source})" if genre else "unknown"
+        print(
+            f"[{track.player}] {track.status}: {track.display_name} "
+            f"| genre: {label} -> EQ: {self.active_profile}"
+        )
+
+    def _apply_for_current_locked(
+        self,
+        override: Optional[tuple[Optional[str], Optional[list[float]]]],
+    ) -> None:
+        if override is not None:
+            ovr_profile, ovr_gains = override
+            if ovr_gains is not None and len(ovr_gains) == len(BAND_LABELS):
+                self.gains = [float(g) for g in ovr_gains]
+                self.preamp = compute_preamp(self.gains)
+                self.active_profile = ovr_profile or "Custom"
+                self._engine.apply_custom(self.gains, self.preamp)
+                return
+            if ovr_profile and ovr_profile in PROFILES:
+                prof = PROFILES[ovr_profile]
+                self.active_profile = prof.name
+                self.gains = list(prof.gains)
+                self.preamp = prof.preamp
+                self._engine.apply_profile(prof.name)
+                return
+
+        target = map_genre_to_profile(self.genre)
+        prof = PROFILES[target]
+        self.active_profile = prof.name
+        self.gains = list(prof.gains)
+        self.preamp = prof.preamp
+        self._engine.apply_profile(prof.name)
+
+    def set_auto_eq(self, enabled: bool) -> dict:
+        with self._lock:
+            self.auto_eq = bool(enabled)
+            if self.auto_eq and self.track is not None:
+                override = self._cache.get_override(self.track)
+                self._apply_for_current_locked(override)
+        return self.get_state()
+
+    def select_profile(self, profile_name: str) -> dict:
+        if profile_name not in PROFILES:
+            raise ValueError(f"Unknown profile: {profile_name}")
+        prof = PROFILES[profile_name]
+        with self._lock:
+            self.active_profile = prof.name
+            self.gains = list(prof.gains)
+            self.preamp = prof.preamp
+            self._engine.apply_profile(prof.name)
+        return self.get_state()
+
+    def set_custom_gains(self, gains: list[float]) -> dict:
+        if len(gains) != len(BAND_LABELS):
+            raise ValueError(f"Expected {len(BAND_LABELS)} band gains")
+        cleaned = [max(-12.0, min(12.0, round(float(g), 1))) for g in gains]
+        preamp = compute_preamp(cleaned)
+        with self._lock:
+            self.active_profile = "Custom"
+            self.gains = cleaned
+            self.preamp = preamp
+            self._engine.apply_custom(cleaned, preamp)
+        return self.get_state()
+
+    def save_override(self) -> dict:
+        with self._lock:
+            if self.track is None:
+                return self.get_state()
+            profile = self.active_profile if self.active_profile in PROFILES else None
+            gains = self.gains if profile is None else None
+            self._cache.set_override(
+                self.track,
+                profile=profile,
+                gains=gains,
+                genre=self.genre or "Unknown",
+            )
+            self.has_override = True
+        return self.get_state()
+
+    def clear_override(self) -> dict:
+        with self._lock:
+            if self.track is None:
+                return self.get_state()
+            self._cache.clear_override(self.track)
+            self.has_override = False
+            if self.auto_eq:
+                self._apply_for_current_locked(None)
+        return self.get_state()
+
+    def get_state(self) -> dict:
+        unique_tracks, total_plays = self._cache.get_summary()
+        top_genres = self._cache.get_top_genres(1)
+        top_genre = (
+            {"genre": top_genres[0][0], "plays": top_genres[0][2]}
+            if top_genres
+            else None
+        )
+        with self._lock:
+            track_dict = (
+                {
+                    "player": self.track.player,
+                    "status": self.track.status,
+                    "artist": self.track.artist,
+                    "title": self.track.title,
+                    "album": self.track.album,
+                    "display_name": self.track.display_name,
+                }
+                if self.track
+                else None
+            )
+            return {
+                "track": track_dict,
+                "genre": self.genre,
+                "genre_source": self.genre_source,
+                "auto_eq": self.auto_eq,
+                "active_profile": self.active_profile,
+                "gains": list(self.gains),
+                "preamp": self.preamp,
+                "has_override": self.has_override,
+                "band_labels": BAND_LABELS,
+                "profiles": list(PROFILES.keys()),
+                "easyeffects_running": self._engine.is_running(),
+                "summary": {
+                    "unique_tracks": unique_tracks,
+                    "total_plays": total_plays,
+                    "top_genre": top_genre,
+                },
+            }
+
+    def get_stats(self) -> dict:
+        unique_tracks, total_plays = self._cache.get_summary()
+        genres = [
+            {"genre": g, "tracks": tc, "plays": tp}
+            for g, tc, tp in self._cache.get_top_genres(10)
+        ]
+        tracks = [
+            {
+                "artist": a,
+                "title": t,
+                "genre": g,
+                "plays": p,
+                "last_played_at": ts,
+            }
+            for a, t, g, p, ts in self._cache.get_top_tracks(15)
+        ]
+        return {
+            "unique_tracks": unique_tracks,
+            "total_plays": total_plays,
+            "top_genres": genres,
+            "top_tracks": tracks,
+        }
