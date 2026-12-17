@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,20 +15,30 @@ from adaptive_eq.player import TrackInfo
 _ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 _USER_AGENT = "AdaptiveEQ/0.1 (Linux desktop project)"
 
+_ARTIST_SUFFIX_RE = re.compile(r"\s*-\s*Topic$", re.IGNORECASE)
+_TITLE_NOISE_RE = re.compile(
+    r"\s*[\(\[]"
+    r"(?:official\s+(?:music\s+)?(?:video|audio|lyric\s+video|visualizer)|"
+    r"lyrics?|audio|visualizer|hd|4k|explicit|clean|remaster(?:ed)?(?:\s+\d{4})?)"
+    r"[\)\]]",
+    re.IGNORECASE,
+)
 
-def lookup_genre_itunes(
-    artist: str,
-    title: str,
-    timeout: float = 5.0,
-) -> Optional[str]:
-    """Query the iTunes Search API (no key needed) and return primaryGenreName."""
-    query = " ".join(part.strip() for part in (artist, title) if part.strip())
-    if not query:
+
+def clean_metadata(artist: str, title: str) -> tuple[str, str]:
+    """Strip YouTube/browser noise such as '- Topic' and '(Official Audio)'."""
+    clean_artist = _ARTIST_SUFFIX_RE.sub("", artist.strip()).strip()
+    clean_title = _TITLE_NOISE_RE.sub("", title.strip()).strip()
+    return (clean_artist, clean_title)
+
+
+def _itunes_query(term: str, timeout: float) -> Optional[str]:
+    if not term:
         return None
 
     params = urllib.parse.urlencode(
         {
-            "term": query,
+            "term": term,
             "entity": "song",
             "limit": 1,
         }
@@ -47,6 +58,27 @@ def lookup_genre_itunes(
 
     genre = (results[0].get("primaryGenreName") or "").strip()
     return genre or None
+
+
+def lookup_genre_itunes(
+    artist: str,
+    title: str,
+    timeout: float = 5.0,
+) -> Optional[str]:
+    """Query the iTunes Search API (no key needed) and return primaryGenreName."""
+    clean_artist, clean_title = clean_metadata(artist, title)
+    query = " ".join(part for part in (clean_artist, clean_title) if part)
+    if not query:
+        return None
+
+    genre = _itunes_query(query, timeout)
+    if genre:
+        return genre
+
+    # Fallback: if full artist+title missed, try artist alone
+    if clean_artist and clean_title:
+        return _itunes_query(clean_artist, timeout)
+    return None
 
 
 def resolve_genre(
