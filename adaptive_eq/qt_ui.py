@@ -982,7 +982,8 @@ class AdaptiveEQWindow(QMainWindow):
 
     def _media_action(self, action: str) -> None:
         self._controller.media_control(action)
-        QTimer.singleShot(150, self._tick_poll)
+        QTimer.singleShot(180, self._tick_poll)
+        QTimer.singleShot(550, self._tick_poll)
 
     def _on_seek(self, ratio: float) -> None:
         if self._duration_sec > 0:
@@ -991,7 +992,9 @@ class AdaptiveEQWindow(QMainWindow):
             self._controller.seek(target)
 
     def _tick_poll(self) -> None:
-        self.refresh_ui()
+        state = self._controller.get_state()
+        hint = state["track"]["status"] if state["track"] else "Idle"
+        self._refresh_progress(hint)
 
     def _refresh_progress(self, status_hint: str) -> None:
         pos, dur, live_status = self._controller.get_progress()
