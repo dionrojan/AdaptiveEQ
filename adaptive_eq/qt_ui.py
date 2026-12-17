@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import signal
 import sys
+import time
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, Signal
@@ -349,42 +350,64 @@ class SquigglyProgressBar(QWidget):
     def __init__(
         self,
         on_seek: Optional[Callable[[float], None]] = None,
+        on_preview: Optional[Callable[[float], None]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self._progress: float = 0.0
         self._playing: bool = False
         self._phase: float = 0.0
+        self._dragging: bool = False
         self._on_seek = on_seek
-        self.setFixedHeight(22)
+        self._on_preview = on_preview
+        self.setFixedHeight(24)
+        self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def set_progress(self, progress: float, playing: bool) -> None:
+        if self._dragging:
+            return
         self._progress = max(0.0, min(1.0, progress))
         self._playing = playing
         self.update()
 
     def advance_wave(self) -> None:
-        if self._playing and self._progress > 0.0:
+        if self._playing and self._progress > 0.0 and not self._dragging:
             self._phase = (self._phase + 0.18) % (2.0 * math.pi)
             self.update()
 
-    def _seek_from_x(self, x: float) -> None:
+    def _ratio_from_x(self, x: float) -> float:
         pad = 6.0
         usable = max(1.0, self.width() - 2.0 * pad)
-        ratio = max(0.0, min(1.0, (x - pad) / usable))
-        self._progress = ratio
-        self.update()
-        if self._on_seek is not None:
-            self._on_seek(ratio)
+        return max(0.0, min(1.0, (x - pad) / usable))
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
-            self._seek_from_x(event.position().x())
+            self._dragging = True
+            ratio = self._ratio_from_x(event.position().x())
+            self._progress = ratio
+            self.update()
+            if self._on_preview is not None:
+                self._on_preview(ratio)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        if event.buttons() & Qt.MouseButton.LeftButton:
-            self._seek_from_x(event.position().x())
+        ratio = self._ratio_from_x(event.position().x())
+        if self._dragging:
+            self._progress = ratio
+            self.update()
+            if self._on_preview is not None:
+                self._on_preview(ratio)
+        elif self._on_preview is not None:
+            self._on_preview(ratio)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
+            self._dragging = False
+            ratio = self._ratio_from_x(event.position().x())
+            self._progress = ratio
+            self.update()
+            if self._on_seek is not None:
+                self._on_seek(ratio)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         p = QPainter(self)
@@ -470,6 +493,7 @@ class AdaptiveEQWindow(QMainWindow):
         self._preset_buttons: dict[str, QPushButton] = {}
         self._tray: Optional[QSystemTrayIcon] = None
         self._duration_sec: float = 0.0
+        self._seek_lock_until: float = 0.0
 
         self._build_ui()
         self._setup_tray()
@@ -580,7 +604,10 @@ class AdaptiveEQWindow(QMainWindow):
         np_layout.addLayout(meta_row)
 
         # Android-style Squiggly Playback Wave + Time
-        self._squiggly = SquigglyProgressBar(on_seek=self._on_seek)
+        self._squiggly = SquigglyProgressBar(
+            on_seek=self._on_seek,
+            on_preview=self._on_seek_preview,
+        )
         np_layout.addWidget(self._squiggly)
 
         time_row = QHBoxLayout()
@@ -985,10 +1012,20 @@ class AdaptiveEQWindow(QMainWindow):
         QTimer.singleShot(180, self._tick_poll)
         QTimer.singleShot(550, self._tick_poll)
 
+    def _on_seek_preview(self, ratio: float) -> None:
+        if self._duration_sec > 0:
+            target = ratio * self._duration_sec
+            self._squiggly.setToolTip(f"Jump to {_fmt_time(target)}")
+            if self._squiggly._dragging:
+                self._time_pos.setText(_fmt_time(target))
+
     def _on_seek(self, ratio: float) -> None:
+        if self._duration_sec <= 0:
+            _, self._duration_sec, _ = self._controller.get_progress()
         if self._duration_sec > 0:
             target = ratio * self._duration_sec
             self._time_pos.setText(_fmt_time(target))
+            self._seek_lock_until = time.monotonic() + 0.9
             self._controller.seek(target)
 
     def _tick_poll(self) -> None:
@@ -997,6 +1034,8 @@ class AdaptiveEQWindow(QMainWindow):
         self._refresh_progress(hint)
 
     def _refresh_progress(self, status_hint: str) -> None:
+        if time.monotonic() < self._seek_lock_until:
+            return
         pos, dur, live_status = self._controller.get_progress()
         self._duration_sec = dur
         status = live_status if live_status != "Idle" else status_hint
