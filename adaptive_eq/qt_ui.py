@@ -834,24 +834,6 @@ class AdaptiveEQWindow(QMainWindow):
         preset_row.addWidget(self._ee_badge)
         eq_layout.addLayout(preset_row)
 
-        # Footer summary bar
-        footer = QFrame()
-        footer.setProperty("class", "SubBox")
-        ft_layout = QHBoxLayout(footer)
-        ft_layout.setContentsMargins(14, 10, 14, 10)
-        self._foot_tracks = QLabel("0 Tracks Cached")
-        self._foot_tracks.setProperty("class", "Secondary")
-        self._foot_top = QLabel("Top Genre: —")
-        self._foot_top.setStyleSheet(f"color: {_GOLD}; font-size: 11px; font-weight: 600;")
-        ft_db = QLabel("SQLite: adaptive_eq.db")
-        ft_db.setProperty("class", "Muted")
-        ft_layout.addWidget(self._foot_tracks)
-        ft_layout.addStretch()
-        ft_layout.addWidget(self._foot_top)
-        ft_layout.addStretch()
-        ft_layout.addWidget(ft_db)
-        eq_layout.addWidget(footer)
-
         layout.addWidget(eq_card, 1)
         return page
 
@@ -1104,15 +1086,6 @@ class AdaptiveEQWindow(QMainWindow):
         for name, btn in self._preset_buttons.items():
             btn.setProperty("class", "PillActive" if state["active_profile"] == name else "Pill")
             self._repolish(btn)
-
-        summary = state["summary"]
-        self._foot_tracks.setText(f"{summary['unique_tracks']} Tracks Cached")
-        top_g = summary["top_genre"]
-        self._foot_top.setText(
-            f"Top Genre: {top_g['genre']} ({top_g['plays']} plays)"
-            if top_g
-            else "Top Genre: —"
-        )
 
         if self._stack.currentIndex() == 1:
             self._refresh_stats()
