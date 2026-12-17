@@ -19,12 +19,6 @@ def main() -> None:
         action="store_true",
         help="Run without any UI (terminal-only mode)",
     )
-    parser.add_argument(
-        "--web",
-        action="store_true",
-        help="Serve the optional web UI instead of the native Qt desktop window",
-    )
-    parser.add_argument("--port", type=int, default=8765, help="Web UI port (with --web)")
     args = parser.parse_args()
 
     engine = EasyEffectsEngine()
@@ -44,20 +38,6 @@ def main() -> None:
             daemon=True,
         )
         listener_thread.start()
-
-        if args.web:
-            from adaptive_eq.web_ui import create_server
-
-            server = create_server(controller, port=args.port)
-            print(f"AdaptiveEQ Web UI running at http://127.0.0.1:{args.port} (Ctrl+C to stop)")
-            try:
-                server.serve_forever()
-            except KeyboardInterrupt:
-                pass
-            finally:
-                server.shutdown()
-                server.server_close()
-            return
 
         from adaptive_eq.qt_ui import run_qt_app
 
