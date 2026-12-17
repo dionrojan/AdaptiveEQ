@@ -14,7 +14,12 @@ from adaptive_eq.eq import (
     map_genre_to_profile,
 )
 from adaptive_eq.genre import resolve_genre
-from adaptive_eq.player import TrackInfo
+from adaptive_eq.player import (
+    TrackInfo,
+    get_playback_progress,
+    seek_to_position,
+    send_player_command,
+)
 
 
 class AdaptiveEQController:
@@ -39,6 +44,16 @@ class AdaptiveEQController:
         self._on_change = callback
 
     def on_track_change(self, track: TrackInfo) -> None:
+        same_track = (
+            self.track is not None and self.track.track_key == track.track_key
+        )
+        if same_track:
+            with self._lock:
+                self.track = track
+            if self._on_change is not None:
+                self._on_change()
+            return
+
         genre, source = resolve_genre(track, cache=self._cache)
         override = self._cache.get_override(track)
 
@@ -59,6 +74,18 @@ class AdaptiveEQController:
             f"[{track.player}] {track.status}: {track.display_name} "
             f"| genre: {label} -> EQ: {self.active_profile}"
         )
+
+    def media_control(self, action: str) -> bool:
+        player = self.track.player if self.track else None
+        return send_player_command(action, player=player)
+
+    def seek(self, seconds: float) -> bool:
+        player = self.track.player if self.track else None
+        return seek_to_position(seconds, player=player)
+
+    def get_progress(self) -> tuple[float, float, str]:
+        player = self.track.player if self.track else None
+        return get_playback_progress(player=player)
 
     def _apply_for_current_locked(
         self,

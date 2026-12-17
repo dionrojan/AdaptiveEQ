@@ -75,16 +75,17 @@ def watch_tracks(
         bufsize=1,
     )
 
-    last_key: Optional[tuple[str, str]] = None
+    last_state: Optional[tuple[tuple[str, str], str]] = None
     try:
         assert process.stdout is not None
         for line in process.stdout:
             track = parse_line(line)
             if track is None:
                 continue
-            if track.track_key == last_key:
+            state_key = (track.track_key, track.status)
+            if state_key == last_state:
                 continue
-            last_key = track.track_key
+            last_state = state_key
             on_track_change(track)
     except KeyboardInterrupt:
         pass
@@ -94,3 +95,73 @@ def watch_tracks(
             process.wait(timeout=2)
         except subprocess.TimeoutExpired:
             process.kill()
+
+
+def get_playback_progress(player: Optional[str] = None) -> tuple[float, float, str]:
+    """Return (position_sec, duration_sec, status) from playerctl, or (0.0, 0.0, 'Idle')."""
+    base = ["playerctl"]
+    if player:
+        base.extend(["--player", player])
+
+    try:
+        res = subprocess.run(
+            [*base, "metadata", "--format", "{{status}}\x1f{{position}}\x1f{{mpris:length}}"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return (0.0, 0.0, "Idle")
+
+    if res.returncode != 0 or not res.stdout.strip():
+        return (0.0, 0.0, "Idle")
+
+    parts = res.stdout.strip().split("\x1f")
+    if len(parts) != 3:
+        return (0.0, 0.0, "Idle")
+
+    status, pos_raw, len_raw = (p.strip() for p in parts)
+    try:
+        # playerctl {{position}} is in microseconds (just like mpris:length)
+        pos_sec = float(pos_raw) / 1_000_000.0 if pos_raw else 0.0
+    except ValueError:
+        pos_sec = 0.0
+    try:
+        dur_sec = float(len_raw) / 1_000_000.0 if len_raw else 0.0
+    except ValueError:
+        dur_sec = 0.0
+    return (max(0.0, pos_sec), max(0.0, dur_sec), status or "Idle")
+
+
+def send_player_command(action: str, player: Optional[str] = None) -> bool:
+    """Run a playerctl transport command ('play-pause', 'next', 'previous', '10+', '10-')."""
+    base = ["playerctl"]
+    if player:
+        base.extend(["--player", player])
+
+    if action in ("play-pause", "next", "previous"):
+        cmd = [*base, action]
+    elif action in ("10+", "10-"):
+        cmd = [*base, "position", action]
+    else:
+        return False
+
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
+        return res.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def seek_to_position(seconds: float, player: Optional[str] = None) -> bool:
+    """Seek the active player to an absolute position in seconds."""
+    cmd = ["playerctl"]
+    if player:
+        cmd.extend(["--player", player])
+    cmd.extend(["position", f"{max(0.0, seconds):.2f}"])
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
+        return res.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False

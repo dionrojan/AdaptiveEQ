@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import math
 import sys
-from typing import Optional
+from typing import Callable, Optional
 
-from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -276,47 +278,59 @@ class _AlbumArtWidget(QWidget):
 
 
 class EQCurveWidget(QWidget):
-    """Paints the gold Bezier EQ response curve and dB reference grid."""
+    """Overlay that paints the gold Bezier EQ wave directly through the 10 slider knobs."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._gains: list[float] = [0.0] * 10
-        self.setMinimumHeight(88)
-        self.setMaximumHeight(110)
+        self._sliders: list[QSlider] = []
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def bind_sliders(self, sliders: list[QSlider]) -> None:
+        self._sliders = sliders
+        self.update()
 
     def set_gains(self, gains: list[float]) -> None:
         self._gains = list(gains)
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
+        if not self._sliders or len(self._sliders) != len(self._gains):
+            return
+
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        w = float(self.width())
-        h = float(self.height())
-        pad_x = 18.0
-        pad_y = 10.0
-        usable_w = max(1.0, w - 2 * pad_x)
-        usable_h = max(1.0, h - 2 * pad_y)
-
-        painter.fillRect(self.rect(), QColor("#06070B"))
-
-        dashed = QPen(QColor("#222A3A"), 1, Qt.PenStyle.DashLine)
-        solid = QPen(QColor("#334155"), 1, Qt.PenStyle.SolidLine)
-        for ratio, pen in ((0.25, dashed), (0.5, solid), (0.75, dashed)):
-            y = pad_y + ratio * usable_h
-            painter.setPen(pen)
-            painter.drawLine(QPointF(pad_x, y), QPointF(w - pad_x, y))
-
-        if not self._gains:
-            return
-
-        n = len(self._gains)
+        # Compute exact knob centers from the live QSlider geometry
         pts: list[QPointF] = []
-        for i, db in enumerate(self._gains):
-            x = pad_x + ((i + 0.5) / n) * usable_w
-            y = pad_y + ((12.0 - max(-12.0, min(12.0, db))) / 24.0) * usable_h
-            pts.append(QPointF(x, y))
+        groove_top = None
+        groove_bottom = None
+        handle_pad = 7.0  # half of 14px handle height
+
+        parent = self.parentWidget()
+        for slider, db in zip(self._sliders, self._gains):
+            top_left = slider.mapTo(parent, QPoint(0, 0)) if parent else slider.pos()
+            cx = top_left.x() + slider.width() / 2.0 - self.x()
+            g_top = top_left.y() + handle_pad - self.y()
+            g_h = max(1.0, slider.height() - 2.0 * handle_pad)
+            if groove_top is None:
+                groove_top = g_top
+                groove_bottom = g_top + g_h
+            clamped = max(-12.0, min(12.0, db))
+            cy = g_top + ((12.0 - clamped) / 24.0) * g_h
+            pts.append(QPointF(cx, cy))
+
+        # +6, 0, -6 dB reference lines aligned with the slider groove
+        if groove_top is not None and groove_bottom is not None:
+            g_h = groove_bottom - groove_top
+            left_x = max(8.0, pts[0].x() - 22.0)
+            right_x = min(float(self.width()) - 8.0, pts[-1].x() + 22.0)
+            dashed = QPen(QColor("#222A3A"), 1, Qt.PenStyle.DashLine)
+            solid = QPen(QColor("#334155"), 1, Qt.PenStyle.SolidLine)
+            for ratio, pen in ((0.25, dashed), (0.5, solid), (0.75, dashed)):
+                y = groove_top + ratio * g_h
+                painter.setPen(pen)
+                painter.drawLine(QPointF(left_x, y), QPointF(right_x, y))
 
         path = QPainterPath(pts[0])
         for i in range(len(pts) - 1):
@@ -327,11 +341,92 @@ class EQCurveWidget(QWidget):
         painter.setPen(QPen(QColor(_GOLD), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawPath(path)
 
-        painter.setBrush(QColor("#F1F5F9"))
-        for i, p in enumerate(pts):
-            ring = QColor(_GOLD if self._gains[i] >= 0 else _PURPLE)
-            painter.setPen(QPen(ring, 2))
-            painter.drawEllipse(p, 3.8, 3.8)
+
+class SquigglyProgressBar(QWidget):
+    """Android Material You-style wiggly playback progress wave with click/drag seek."""
+
+    def __init__(
+        self,
+        on_seek: Optional[Callable[[float], None]] = None,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._progress: float = 0.0
+        self._playing: bool = False
+        self._phase: float = 0.0
+        self._on_seek = on_seek
+        self.setFixedHeight(22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def set_progress(self, progress: float, playing: bool) -> None:
+        self._progress = max(0.0, min(1.0, progress))
+        self._playing = playing
+        self.update()
+
+    def advance_wave(self) -> None:
+        if self._playing and self._progress > 0.0:
+            self._phase = (self._phase + 0.18) % (2.0 * math.pi)
+            self.update()
+
+    def _seek_from_x(self, x: float) -> None:
+        pad = 6.0
+        usable = max(1.0, self.width() - 2.0 * pad)
+        ratio = max(0.0, min(1.0, (x - pad) / usable))
+        self._progress = ratio
+        self.update()
+        if self._on_seek is not None:
+            self._on_seek(ratio)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._seek_from_x(event.position().x())
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self._seek_from_x(event.position().x())
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        pad = 6.0
+        w = max(1.0, float(self.width()) - 2.0 * pad)
+        cy = self.height() / 2.0
+        split_x = pad + self._progress * w
+
+        # Unplayed straight track
+        if split_x < pad + w:
+            p.setPen(QPen(QColor("#232B3D"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(QPointF(split_x, cy), QPointF(pad + w, cy))
+
+        # Played squiggly wave
+        if self._progress > 0.005:
+            amp = 3.2 if self._playing else 2.2
+            freq = 0.24
+            wave = QPainterPath(QPointF(pad, cy + amp * math.sin(-self._phase)))
+            x = pad + 2.0
+            while x <= split_x:
+                y = cy + amp * math.sin((x - pad) * freq - self._phase)
+                wave.lineTo(x, y)
+                x += 2.0
+            end_y = cy + amp * math.sin((split_x - pad) * freq - self._phase)
+            wave.lineTo(split_x, end_y)
+            p.setPen(QPen(QColor(_GOLD), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            p.drawPath(wave)
+
+        # Playhead capsule thumb
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#F1F5F9"))
+        p.drawRoundedRect(split_x - 2.0, cy - 6.5, 4.0, 13.0, 2.0, 2.0)
+
+
+def _fmt_time(seconds: float) -> str:
+    total = max(0, int(seconds))
+    mins, secs = divmod(total, 60)
+    hrs, mins = divmod(mins, 60)
+    if hrs:
+        return f"{hrs}:{mins:02d}:{secs:02d}"
+    return f"{mins}:{secs:02d}"
 
 
 def _make_tray_icon() -> QIcon:
@@ -373,15 +468,21 @@ class AdaptiveEQWindow(QMainWindow):
         self._db_labels: list[QLabel] = []
         self._preset_buttons: dict[str, QPushButton] = {}
         self._tray: Optional[QSystemTrayIcon] = None
+        self._duration_sec: float = 0.0
 
         self._build_ui()
         self._setup_tray()
         self.refresh_ui()
 
         self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(2000)
-        self._poll_timer.timeout.connect(self.refresh_ui)
+        self._poll_timer.setInterval(1000)
+        self._poll_timer.timeout.connect(self._tick_poll)
         self._poll_timer.start()
+
+        self._wave_timer = QTimer(self)
+        self._wave_timer.setInterval(70)
+        self._wave_timer.timeout.connect(self._squiggly.advance_wave)
+        self._wave_timer.start()
 
     def notify_external_change(self) -> None:
         """Thread-safe trigger called from the playerctl listener thread."""
@@ -476,6 +577,57 @@ class AdaptiveEQWindow(QMainWindow):
         meta_text.addStretch()
         meta_row.addLayout(meta_text, 1)
         np_layout.addLayout(meta_row)
+
+        # Android-style Squiggly Playback Wave + Time
+        self._squiggly = SquigglyProgressBar(on_seek=self._on_seek)
+        np_layout.addWidget(self._squiggly)
+
+        time_row = QHBoxLayout()
+        time_row.setContentsMargins(2, 0, 2, 0)
+        self._time_pos = QLabel("0:00")
+        self._time_pos.setProperty("class", "Muted")
+        self._time_dur = QLabel("0:00")
+        self._time_dur.setProperty("class", "Muted")
+        time_row.addWidget(self._time_pos)
+        time_row.addStretch()
+        time_row.addWidget(self._time_dur)
+        np_layout.addLayout(time_row)
+
+        # Transport Controls: Prev, Rewind 10s, Play/Pause, Forward 10s, Next
+        ctrl_row = QHBoxLayout()
+        ctrl_row.setSpacing(6)
+
+        def _ctrl_btn(text: str, tip: str, action: str, primary: bool = False) -> QPushButton:
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            if primary:
+                b.setStyleSheet(
+                    f"background: {_GOLD}; color: #081018; border: none; border-radius: 15px;"
+                    "font-size: 13px; font-weight: 700; min-width: 44px; height: 30px;"
+                )
+            else:
+                b.setStyleSheet(
+                    "background: #13162C; color: #CBD5E1; border: 1px solid #2A3347; border-radius: 8px;"
+                    "font-size: 11px; font-weight: 600; height: 28px; padding: 0 8px;"
+                )
+            b.clicked.connect(lambda: self._media_action(action))
+            return b
+
+        self._btn_prev = _ctrl_btn("⏮", "Previous track", "previous")
+        self._btn_rew = _ctrl_btn("-10s", "Rewind 10 seconds", "10-")
+        self._btn_play = _ctrl_btn("▶", "Play / Pause", "play-pause", primary=True)
+        self._btn_fwd = _ctrl_btn("+10s", "Forward 10 seconds", "10+")
+        self._btn_next = _ctrl_btn("⏭", "Next track", "next")
+
+        ctrl_row.addWidget(self._btn_prev)
+        ctrl_row.addWidget(self._btn_rew)
+        ctrl_row.addStretch()
+        ctrl_row.addWidget(self._btn_play)
+        ctrl_row.addStretch()
+        ctrl_row.addWidget(self._btn_fwd)
+        ctrl_row.addWidget(self._btn_next)
+        np_layout.addLayout(ctrl_row)
 
         player_box = QFrame()
         player_box.setProperty("class", "SubBox")
@@ -588,22 +740,23 @@ class AdaptiveEQWindow(QMainWindow):
         eq_layout.addLayout(hdr_row)
 
         # EQ Curve & Sliders inside crisp white-bordered #06070B box
+        # Put EQCurveWidget and the 10 sliders in the SAME QGridLayout cell (0, 0)
+        # so the Bezier wave passes directly through every slider knob.
         eq_canvas = QFrame()
         eq_canvas.setObjectName("EQCanvasBox")
-        canvas_layout = QVBoxLayout(eq_canvas)
-        canvas_layout.setContentsMargins(10, 10, 10, 12)
-        canvas_layout.setSpacing(6)
+        canvas_grid = QGridLayout(eq_canvas)
+        canvas_grid.setContentsMargins(12, 14, 12, 12)
 
-        self._curve_widget = EQCurveWidget()
-        canvas_layout.addWidget(self._curve_widget)
-
-        sliders_row = QHBoxLayout()
+        sliders_host = QWidget()
+        sliders_host.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        sliders_row = QHBoxLayout(sliders_host)
+        sliders_row.setContentsMargins(0, 0, 0, 0)
         sliders_row.setSpacing(6)
         state = self._controller.get_state()
         for idx, freq in enumerate(state["band_labels"]):
             col = QVBoxLayout()
             col.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-            col.setSpacing(4)
+            col.setSpacing(6)
 
             db_lbl = QLabel("0.0")
             db_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -612,7 +765,7 @@ class AdaptiveEQWindow(QMainWindow):
             slider = QSlider(Qt.Orientation.Vertical)
             slider.setRange(-24, 24)
             slider.setSingleStep(1)
-            slider.setMinimumHeight(165)
+            slider.setMinimumHeight(210)
             slider.valueChanged.connect(lambda val, i=idx: self._on_slider_moved(i, val))
 
             freq_lbl = QLabel(freq)
@@ -627,7 +780,11 @@ class AdaptiveEQWindow(QMainWindow):
             self._db_labels.append(db_lbl)
             self._sliders.append(slider)
 
-        canvas_layout.addLayout(sliders_row, 1)
+        self._curve_widget = EQCurveWidget()
+        self._curve_widget.bind_sliders(self._sliders)
+
+        canvas_grid.addWidget(sliders_host, 0, 0)
+        canvas_grid.addWidget(self._curve_widget, 0, 0)
         eq_layout.addWidget(eq_canvas, 1)
 
         # Preset Strip + EasyEffects Active badge
@@ -822,6 +979,30 @@ class AdaptiveEQWindow(QMainWindow):
         self._controller.clear_override()
         self.refresh_ui()
 
+    def _media_action(self, action: str) -> None:
+        self._controller.media_control(action)
+        QTimer.singleShot(150, self._tick_poll)
+
+    def _on_seek(self, ratio: float) -> None:
+        if self._duration_sec > 0:
+            target = ratio * self._duration_sec
+            self._time_pos.setText(_fmt_time(target))
+            self._controller.seek(target)
+
+    def _tick_poll(self) -> None:
+        self.refresh_ui()
+
+    def _refresh_progress(self, status_hint: str) -> None:
+        pos, dur, live_status = self._controller.get_progress()
+        self._duration_sec = dur
+        status = live_status if live_status != "Idle" else status_hint
+        playing = status.lower() == "playing"
+        self._btn_play.setText("⏸" if playing else "▶")
+        self._time_pos.setText(_fmt_time(pos))
+        self._time_dur.setText(_fmt_time(dur))
+        ratio = (pos / dur) if dur > 0 else 0.0
+        self._squiggly.set_progress(ratio, playing)
+
     def refresh_ui(self) -> None:
         state = self._controller.get_state()
 
@@ -851,6 +1032,9 @@ class AdaptiveEQWindow(QMainWindow):
             self._song_album.setText(track["album"] or "")
             self._player_src.setText(f"Source: {track['player']}")
             self._player_state.setText(track["status"])
+            self._refresh_progress(track["status"])
+        else:
+            self._refresh_progress("Idle")
 
         self._genre_val.setText(state["genre"] or "Unknown")
         if track:
