@@ -680,56 +680,47 @@ class AdaptiveEQWindow(QMainWindow):
         gp_layout.setContentsMargins(16, 16, 16, 16)
         gp_layout.setSpacing(12)
 
-        lbl_gp = QLabel("GENRE & EQ MAPPING")
+        lbl_gp = QLabel("GENRE & PRESET")
         lbl_gp.setProperty("class", "Section")
         gp_layout.addWidget(lbl_gp)
 
         genre_box = QFrame()
         genre_box.setObjectName("DetectedGenreBox")
-        gb_layout = QVBoxLayout(genre_box)
+        gb_layout = QHBoxLayout(genre_box)
         gb_layout.setContentsMargins(12, 12, 12, 12)
-        gb_layout.setSpacing(4)
-        g_cap = QLabel("Detected Genre")
-        g_cap.setProperty("class", "Muted")
+        gb_layout.setSpacing(10)
+
         self._genre_val = QLabel("—")
         self._genre_val.setStyleSheet(f"color: {_GOLD}; font-size: 18px; font-weight: 700;")
-        self._genre_src = QLabel("Waiting for track")
-        self._genre_src.setWordWrap(True)
-        self._genre_src.setProperty("class", "Muted")
-        gb_layout.addWidget(g_cap)
-        gb_layout.addWidget(self._genre_val)
-        gb_layout.addWidget(self._genre_src)
-        gp_layout.addWidget(genre_box)
 
-        prof_box = QFrame()
-        prof_box.setProperty("class", "SubBox")
-        pr_layout = QHBoxLayout(prof_box)
-        pr_layout.setContentsMargins(12, 10, 12, 10)
-        pr_lbl = QLabel("Applied Profile")
-        pr_lbl.setProperty("class", "Secondary")
         self._profile_val = QLabel("Flat")
-        self._profile_val.setStyleSheet("color: #F1F5F9; font-weight: 700; font-size: 12px;")
-        pr_layout.addWidget(pr_lbl)
-        pr_layout.addStretch()
-        pr_layout.addWidget(self._profile_val)
-        gp_layout.addWidget(prof_box)
+        self._profile_val.setStyleSheet(
+            "background: #13162C; color: #F1F5F9; border: 1px solid #2A3347;"
+            "border-radius: 10px; padding: 4px 10px; font-size: 11px; font-weight: 700;"
+        )
+
+        gb_layout.addWidget(self._genre_val)
+        gb_layout.addStretch()
+        gb_layout.addWidget(self._profile_val)
+        gp_layout.addWidget(genre_box)
 
         gp_layout.addStretch()
 
-        btn_save = QPushButton("Save Custom EQ")
+        actions_row = QHBoxLayout()
+        actions_row.setSpacing(8)
+        btn_save = QPushButton("Save EQ")
+        btn_save.setToolTip("Save current EQ for this song")
         btn_save.setProperty("class", "PrimaryBtn")
         btn_save.clicked.connect(self._save_override)
-        btn_reset = QPushButton("Reset to Genre Default")
+
+        btn_reset = QPushButton("Reset")
+        btn_reset.setToolTip("Reset to genre default")
         btn_reset.setProperty("class", "SecondaryBtn")
         btn_reset.clicked.connect(self._clear_override)
 
-        self._override_hint = QLabel("")
-        self._override_hint.setProperty("class", "Muted")
-        self._override_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        gp_layout.addWidget(btn_save)
-        gp_layout.addWidget(btn_reset)
-        gp_layout.addWidget(self._override_hint)
+        actions_row.addWidget(btn_save, 2)
+        actions_row.addWidget(btn_reset, 1)
+        gp_layout.addLayout(actions_row)
 
         left_col.addWidget(gp_card, 1)
         layout.addLayout(left_col)
@@ -1062,17 +1053,10 @@ class AdaptiveEQWindow(QMainWindow):
             self._refresh_progress("Idle")
 
         self._genre_val.setText(state["genre"] or "Unknown")
-        if track:
-            suffix = " • custom override" if state["has_override"] else ""
-            self._genre_src.setText(f"Via {state['genre_source']}{suffix}")
-        else:
-            self._genre_src.setText("Waiting for track")
-
-        self._profile_val.setText(state["active_profile"])
+        self._genre_val.setToolTip(f"Source: {state['genre_source']}")
+        profile_label = f"{state['active_profile']} ★" if state["has_override"] else state["active_profile"]
+        self._profile_val.setText(profile_label)
         self._preamp_val.setText(f"{state['preamp']:.1f} dB")
-        self._override_hint.setText(
-            "Using your saved EQ for this song." if state["has_override"] else ""
-        )
 
         for i, db in enumerate(state["gains"]):
             slider = self._sliders[i]
