@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import signal
 import sys
 from typing import Callable, Optional
 
@@ -1122,10 +1123,26 @@ def run_qt_app(controller: AdaptiveEQController) -> int:
     """Create the QApplication, wire the main window, and run the Qt event loop."""
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("AdaptiveEQ")
-    app.setDesktopFileName("adaptiveeq")
     app.setStyleSheet(_STYLESHEET)
 
     window = AdaptiveEQWindow(controller)
     controller.set_on_change(window.notify_external_change)
+
+    def _cleanup() -> None:
+        window._poll_timer.stop()
+        window._wave_timer.stop()
+        if window._tray is not None:
+            window._tray.hide()
+
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+
+    # Periodic no-op wakeup so Python processes Ctrl+C (SIGINT) immediately during app.exec()
+    sig_timer = QTimer()
+    sig_timer.setInterval(200)
+    sig_timer.timeout.connect(lambda: None)
+    sig_timer.start()
+
+    app.aboutToQuit.connect(_cleanup)
     window.show()
     return app.exec()
