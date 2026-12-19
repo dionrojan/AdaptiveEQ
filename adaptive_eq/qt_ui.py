@@ -238,20 +238,24 @@ QHeaderView::section {
     font-size: 11px;
 }
 QComboBox#SourcePicker {
-    background-color: #040A17;
+    background-color: #090B0F;
     color: #F1F5F9;
     border: 1px solid #2A3347;
-    border-radius: 8px;
-    padding: 5px 10px;
+    border-radius: 7px;
+    padding: 5px 26px 5px 10px;
     font-size: 12px;
     font-weight: 500;
+    min-height: 20px;
 }
 QComboBox#SourcePicker:hover {
     border-color: #DFBA00;
 }
 QComboBox#SourcePicker::drop-down {
     border: none;
-    width: 18px;
+    width: 24px;
+}
+QComboBox#SourcePicker::down-arrow {
+    image: none;
 }
 QComboBox#SourcePicker QAbstractItemView {
     background-color: #090B0F;
@@ -266,6 +270,22 @@ QComboBox#SourcePicker QAbstractItemView {
 class _SignalBridge(QObject):
     state_changed = Signal()
     spectrum_ready = Signal(list)
+
+
+class _SourceComboBox(QComboBox):
+    """QComboBox with a crisp gold caret-down chevron matching the FigCraft design."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cx = float(self.width()) - 14.0
+        cy = float(self.height()) / 2.0
+        chev = QPainterPath(QPointF(cx - 4.0, cy - 2.0))
+        chev.lineTo(cx, cy + 2.5)
+        chev.lineTo(cx + 4.0, cy - 2.0)
+        p.setPen(QPen(QColor(_GOLD), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.drawPath(chev)
 
 
 class SpectrumVisualizerWidget(QWidget):
@@ -759,14 +779,22 @@ class AdaptiveEQWindow(QMainWindow):
         np_layout.addLayout(ctrl_row)
 
         src_row = QHBoxLayout()
-        src_row.setSpacing(6)
+        src_row.setSpacing(8)
+        src_box = QFrame()
+        src_box.setStyleSheet(
+            "QFrame { background-color: #090B0F; border: 1px solid #2A3347; border-radius: 7px; }"
+        )
+        src_box_layout = QHBoxLayout(src_box)
+        src_box_layout.setContentsMargins(10, 5, 10, 5)
         src_lbl = QLabel("Source:")
-        src_lbl.setProperty("class", "Secondary")
-        self._source_combo = QComboBox()
+        src_lbl.setStyleSheet("color: #F1F5F9; font-size: 12px; font-weight: 500; border: none;")
+        src_box_layout.addWidget(src_lbl)
+
+        self._source_combo = _SourceComboBox()
         self._source_combo.setObjectName("SourcePicker")
         self._source_combo.setToolTip("Choose which media player AdaptiveEQ listens to")
         self._source_combo.currentIndexChanged.connect(self._on_source_selected)
-        src_row.addWidget(src_lbl)
+        src_row.addWidget(src_box)
         src_row.addWidget(self._source_combo, 1)
         np_layout.addLayout(src_row)
 
