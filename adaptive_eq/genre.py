@@ -16,20 +16,34 @@ _ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 _USER_AGENT = "AdaptiveEQ/0.1 (Linux desktop project)"
 
 _ARTIST_SUFFIX_RE = re.compile(r"\s*-\s*Topic$", re.IGNORECASE)
+_CHANNEL_ARTIST_RE = re.compile(
+    r"(?:vevo|records|official|channel|studios|nation|india)$",
+    re.IGNORECASE,
+)
 _TITLE_NOISE_RE = re.compile(
-    r"\s*[\(\[]"
-    r"(?:official\s+(?:music\s+)?(?:video|audio|lyric\s+video|visualizer)|"
-    r"lyrics?|audio|visualizer|hd|4k|explicit|clean|remaster(?:ed)?(?:\s+\d{4})?)"
-    r"[\)\]]",
+    r"\s*(?:"
+    r"[\(\[](?:official\s+(?:music\s+)?(?:video|audio|lyric\s+video|visualizer)|"
+    r"full\s+(?:video|audio|song)|video\s+song|lyrical|lyrics?|audio|visualizer|hd|4k|explicit|clean|remaster(?:ed)?(?:\s+\d{4})?)[\)\]]"
+    r"|\s*\|\s*.*$"
+    r")",
     re.IGNORECASE,
 )
 
 
 def clean_metadata(artist: str, title: str) -> tuple[str, str]:
-    """Strip YouTube/browser noise such as '- Topic' and '(Official Audio)'."""
+    """Strip YouTube/browser noise and split 'Artist - Song' titles when appropriate."""
     clean_artist = _ARTIST_SUFFIX_RE.sub("", artist.strip()).strip()
     clean_title = _TITLE_NOISE_RE.sub("", title.strip()).strip()
     return (clean_artist, clean_title)
+
+
+def _split_artist_title(title: str) -> Optional[tuple[str, str]]:
+    if " - " not in title:
+        return None
+    left, right = (part.strip() for part in title.split(" - ", 1))
+    if left and right:
+        return (left, right)
+    return None
 
 
 def _itunes_query(term: str, timeout: float) -> Optional[str]:
@@ -67,17 +81,33 @@ def lookup_genre_itunes(
 ) -> Optional[str]:
     """Query the iTunes Search API (no key needed) and return primaryGenreName."""
     clean_artist, clean_title = clean_metadata(artist, title)
-    query = " ".join(part for part in (clean_artist, clean_title) if part)
-    if not query:
-        return None
+    split_pair = _split_artist_title(clean_title)
 
-    genre = _itunes_query(query, timeout)
-    if genre:
-        return genre
+    candidates: list[str] = []
+    if split_pair is not None:
+        split_artist, split_song = split_pair
+        looks_like_channel = not clean_artist or bool(_CHANNEL_ARTIST_RE.search(clean_artist))
+        if looks_like_channel or clean_artist.lower() in split_artist.lower():
+            candidates.append(f"{split_artist} {split_song}")
 
-    # Fallback: if full artist+title missed, try artist alone
-    if clean_artist and clean_title:
-        return _itunes_query(clean_artist, timeout)
+    full_query = " ".join(part for part in (clean_artist, clean_title) if part)
+    if full_query and full_query not in candidates:
+        candidates.append(full_query)
+
+    if split_pair is not None:
+        split_query = f"{split_pair[0]} {split_pair[1]}"
+        if split_query not in candidates:
+            candidates.append(split_query)
+
+    for term in candidates:
+        genre = _itunes_query(term, timeout)
+        if genre:
+            return genre
+
+    # Artist-only fallback
+    fallback_artist = split_pair[0] if (split_pair and (not clean_artist or _CHANNEL_ARTIST_RE.search(clean_artist))) else clean_artist
+    if fallback_artist and clean_title:
+        return _itunes_query(fallback_artist, timeout)
     return None
 
 
