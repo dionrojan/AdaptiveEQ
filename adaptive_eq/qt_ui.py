@@ -784,25 +784,40 @@ class AdaptiveEQWindow(QMainWindow):
         lbl_gp.setProperty("class", "Section")
         gp_layout.addWidget(lbl_gp)
 
-        genre_box = QFrame()
-        genre_box.setObjectName("DetectedGenreBox")
-        gb_layout = QHBoxLayout(genre_box)
-        gb_layout.setContentsMargins(12, 12, 12, 12)
-        gb_layout.setSpacing(10)
+        tiles_row = QHBoxLayout()
+        tiles_row.setSpacing(8)
 
-        self._genre_val = QLabel("—")
-        self._genre_val.setStyleSheet(f"color: {_GOLD}; font-size: 18px; font-weight: 700;")
-
-        self._profile_val = QLabel("Flat")
-        self._profile_val.setStyleSheet(
-            "background: #13162C; color: #F1F5F9; border: 1px solid #2A3347;"
-            "border-radius: 10px; padding: 4px 10px; font-size: 11px; font-weight: 700;"
+        genre_tile = QFrame()
+        genre_tile.setStyleSheet(
+            "QFrame { background-color: #090B0F; border: 1px solid #1A2234; border-radius: 8px; }"
         )
+        gt_layout = QVBoxLayout(genre_tile)
+        gt_layout.setContentsMargins(12, 10, 12, 10)
+        gt_layout.setSpacing(2)
+        gt_cap = QLabel("GENRE")
+        gt_cap.setStyleSheet("color: #64748B; font-size: 9px; font-weight: 700; letter-spacing: 1px; border: none;")
+        self._genre_val = QLabel("—")
+        self._genre_val.setStyleSheet(f"color: {_GOLD}; font-size: 16px; font-weight: 700; border: none;")
+        gt_layout.addWidget(gt_cap)
+        gt_layout.addWidget(self._genre_val)
 
-        gb_layout.addWidget(self._genre_val)
-        gb_layout.addStretch()
-        gb_layout.addWidget(self._profile_val)
-        gp_layout.addWidget(genre_box)
+        preset_tile = QFrame()
+        preset_tile.setStyleSheet(
+            "QFrame { background-color: #090B0F; border: 1px solid #1A2234; border-radius: 8px; }"
+        )
+        pt_layout = QVBoxLayout(preset_tile)
+        pt_layout.setContentsMargins(12, 10, 12, 10)
+        pt_layout.setSpacing(2)
+        pt_cap = QLabel("PRESET")
+        pt_cap.setStyleSheet("color: #64748B; font-size: 9px; font-weight: 700; letter-spacing: 1px; border: none;")
+        self._profile_val = QLabel("Flat")
+        self._profile_val.setStyleSheet("color: #F1F5F9; font-size: 16px; font-weight: 700; border: none;")
+        pt_layout.addWidget(pt_cap)
+        pt_layout.addWidget(self._profile_val)
+
+        tiles_row.addWidget(genre_tile, 3)
+        tiles_row.addWidget(preset_tile, 2)
+        gp_layout.addLayout(tiles_row)
 
         self._visualizer = SpectrumVisualizerWidget()
         gp_layout.addWidget(self._visualizer, 1)
@@ -1189,8 +1204,12 @@ class AdaptiveEQWindow(QMainWindow):
 
         self._genre_val.setText(state["genre"] or "Unknown")
         self._genre_val.setToolTip(f"Source: {state['genre_source']}")
-        profile_label = f"{state['active_profile']} ★" if state["has_override"] else state["active_profile"]
-        self._profile_val.setText(profile_label)
+        if state["has_override"]:
+            self._profile_val.setText(f"{state['active_profile']} ★")
+            self._profile_val.setStyleSheet(f"color: {_GOLD}; font-size: 16px; font-weight: 700; border: none;")
+        else:
+            self._profile_val.setText(state["active_profile"])
+            self._profile_val.setStyleSheet("color: #F1F5F9; font-size: 16px; font-weight: 700; border: none;")
         self._preamp_val.setText(f"{state['preamp']:.1f} dB")
 
         for i, db in enumerate(state["gains"]):
