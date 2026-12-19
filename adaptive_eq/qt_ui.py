@@ -1127,10 +1127,6 @@ class AdaptiveEQWindow(QMainWindow):
             btn.setProperty("class", "PillActive" if self._controller.active_profile == name else "Pill")
             self._repolish(btn)
 
-    def _flash_button(self, btn: QPushButton, temp_text: str, orig_text: str) -> None:
-        btn.setText(temp_text)
-        QTimer.singleShot(1100, lambda: btn.setText(orig_text))
-
     def _commit_slider_gains(self) -> None:
         self._slider_debounce.stop()
         gains = [s.value() / 2.0 for s in self._sliders]
@@ -1151,12 +1147,10 @@ class AdaptiveEQWindow(QMainWindow):
     def _save_override(self) -> None:
         self._controller.save_override()
         self._refresh_eq_controls_only()
-        self._flash_button(self._btn_save, "Saved ✓", "Save EQ")
 
     def _clear_override(self) -> None:
         self._controller.clear_override()
         self._refresh_eq_controls_only()
-        self._flash_button(self._btn_reset, "Reset ✓", "Reset")
 
     def _media_action(self, action: str) -> None:
         self._controller.media_control(action)
