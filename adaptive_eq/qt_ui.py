@@ -43,22 +43,22 @@ QMainWindow, QWidget#Root {
 }
 QFrame#TopBar {
     background-color: #000000;
-    border: 1px solid #2A3347;
+    border: 5px solid #2A3347;
     border-radius: 12px;
 }
 QFrame#NowPlayingCard {
     background-color: #000000;
-    border: 1px solid #121B33;
+    border: 4px solid #121B33;
     border-radius: 5px;
 }
 QFrame#GenreCard {
     background-color: #000000;
-    border: 1px solid #101624;
+    border: 5px solid #101624;
     border-radius: 7px;
 }
 QFrame#RightEQCard {
     background-color: #000000;
-    border: 1px solid #101726;
+    border: 5px solid #101726;
     border-radius: 5px;
 }
 QFrame#EQCanvasBox {
@@ -104,12 +104,25 @@ QPushButton.Pill {
     background-color: #232B3D;
     color: #94A3B8;
     border: 1px solid #2A3347;
-    border-radius: 13px;
+    border-radius: 7px;
     padding: 5px 10px;
     font-size: 11px;
     font-weight: 500;
 }
 QPushButton.Pill:hover {
+    border-color: #DFBA00;
+    color: #F1F5F9;
+}
+QPushButton.TabInactive {
+    background-color: #15181D;
+    color: #94A3B8;
+    border: 1px solid #2A3347;
+    border-radius: 7px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton.TabInactive:hover {
     border-color: #DFBA00;
     color: #F1F5F9;
 }
@@ -540,7 +553,7 @@ class AdaptiveEQWindow(QMainWindow):
         self._tab_now.clicked.connect(lambda: self._switch_tab(0))
 
         self._tab_stats = QPushButton("Stats")
-        self._tab_stats.setProperty("class", "Pill")
+        self._tab_stats.setProperty("class", "TabInactive")
         self._tab_stats.clicked.connect(lambda: self._switch_tab(1))
 
         self._auto_btn = QPushButton("AUTO EQ: ON")
@@ -636,8 +649,8 @@ class AdaptiveEQWindow(QMainWindow):
                 )
             else:
                 b.setStyleSheet(
-                    "background: #13162C; color: #CBD5E1; border: 1px solid #2A3347; border-radius: 8px;"
-                    "font-size: 11px; font-weight: 600; height: 28px; padding: 0 8px;"
+                    "background: #FFFFFF; color: #081018; border: 1px solid #2A3347; border-radius: 7px;"
+                    "font-size: 11px; font-weight: 700; height: 28px; padding: 0 9px;"
                 )
             b.clicked.connect(lambda: self._media_action(action))
             return b
@@ -657,18 +670,17 @@ class AdaptiveEQWindow(QMainWindow):
         ctrl_row.addWidget(self._btn_next)
         np_layout.addLayout(ctrl_row)
 
+        src_row = QHBoxLayout()
         player_box = QFrame()
         player_box.setProperty("class", "SubBox")
         pb_layout = QHBoxLayout(player_box)
-        pb_layout.setContentsMargins(12, 8, 12, 8)
+        pb_layout.setContentsMargins(12, 6, 12, 6)
         self._player_src = QLabel("Source: —")
         self._player_src.setProperty("class", "Secondary")
-        self._player_state = QLabel("Idle")
-        self._player_state.setStyleSheet("color: #10B981; font-size: 12px; font-weight: 700;")
         pb_layout.addWidget(self._player_src)
-        pb_layout.addStretch()
-        pb_layout.addWidget(self._player_state)
-        np_layout.addWidget(player_box)
+        src_row.addWidget(player_box)
+        src_row.addStretch()
+        np_layout.addLayout(src_row)
 
         left_col.addWidget(np_card)
 
@@ -733,15 +745,9 @@ class AdaptiveEQWindow(QMainWindow):
         eq_layout.setSpacing(14)
 
         hdr_row = QHBoxLayout()
-        hdr_text = QVBoxLayout()
-        hdr_text.setSpacing(2)
-        eq_title = QLabel("10-Band Adaptive Equalizer")
-        eq_title.setStyleSheet("font-size: 16px; font-weight: 700; color: #F1F5F9;")
-        eq_sub = QLabel("Synced with EasyEffects • Anti-clipping headroom active")
-        eq_sub.setProperty("class", "Muted")
-        hdr_text.addWidget(eq_title)
-        hdr_text.addWidget(eq_sub)
-        hdr_row.addLayout(hdr_text)
+        eq_title = QLabel("Adaptive Equalizer")
+        eq_title.setStyleSheet("font-size: 20px; font-weight: 700; color: #F1F5F9;")
+        hdr_row.addWidget(eq_title)
         hdr_row.addStretch()
 
         preamp_box = QFrame()
@@ -927,8 +933,8 @@ class AdaptiveEQWindow(QMainWindow):
 
     def _switch_tab(self, index: int) -> None:
         self._stack.setCurrentIndex(index)
-        self._tab_now.setProperty("class", "TabActive" if index == 0 else "Pill")
-        self._tab_stats.setProperty("class", "TabActive" if index == 1 else "Pill")
+        self._tab_now.setProperty("class", "TabActive" if index == 0 else "TabInactive")
+        self._tab_stats.setProperty("class", "TabActive" if index == 1 else "TabInactive")
         self._repolish(self._tab_now, self._tab_stats)
         if index == 1:
             self._refresh_stats()
@@ -1027,14 +1033,14 @@ class AdaptiveEQWindow(QMainWindow):
             self._ee_badge.setToolTip("EasyEffects service is running")
             self._ee_badge.setStyleSheet(
                 "background: #0D2B26; border: 1px solid #134E4A; color: #34D399;"
-                "border-radius: 12px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
+                "border-radius: 7px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
             )
         else:
             self._ee_badge.setText("● Offline")
             self._ee_badge.setToolTip("EasyEffects service is not running")
             self._ee_badge.setStyleSheet(
                 "background: #2B1A1D; border: 1px solid #7F1D1D; color: #FCA5A5;"
-                "border-radius: 12px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
+                "border-radius: 7px; padding: 5px 12px; font-size: 11px; font-weight: 600;"
             )
 
         self._auto_btn.setText(f"AUTO EQ: {'ON' if state['auto_eq'] else 'OFF'}")
@@ -1047,7 +1053,6 @@ class AdaptiveEQWindow(QMainWindow):
             self._song_artist.setText(track["artist"] or "Unknown Artist")
             self._song_album.setText(track["album"] or "")
             self._player_src.setText(f"Source: {track['player']}")
-            self._player_state.setText(track["status"])
             self._refresh_progress(track["status"])
         else:
             self._refresh_progress("Idle")
