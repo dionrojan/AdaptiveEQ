@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -234,6 +235,29 @@ QHeaderView::section {
     padding: 6px 8px;
     font-weight: 700;
     font-size: 11px;
+}
+QComboBox#SourcePicker {
+    background-color: #040A17;
+    color: #F1F5F9;
+    border: 1px solid #2A3347;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QComboBox#SourcePicker:hover {
+    border-color: #DFBA00;
+}
+QComboBox#SourcePicker::drop-down {
+    border: none;
+    width: 18px;
+}
+QComboBox#SourcePicker QAbstractItemView {
+    background-color: #090B0F;
+    color: #F1F5F9;
+    border: 1px solid #2A3347;
+    selection-background-color: #164E63;
+    selection-color: #DFBA00;
 }
 """
 
@@ -671,15 +695,15 @@ class AdaptiveEQWindow(QMainWindow):
         np_layout.addLayout(ctrl_row)
 
         src_row = QHBoxLayout()
-        player_box = QFrame()
-        player_box.setProperty("class", "SubBox")
-        pb_layout = QHBoxLayout(player_box)
-        pb_layout.setContentsMargins(12, 6, 12, 6)
-        self._player_src = QLabel("Source: —")
-        self._player_src.setProperty("class", "Secondary")
-        pb_layout.addWidget(self._player_src)
-        src_row.addWidget(player_box)
-        src_row.addStretch()
+        src_row.setSpacing(6)
+        src_lbl = QLabel("Source:")
+        src_lbl.setProperty("class", "Secondary")
+        self._source_combo = QComboBox()
+        self._source_combo.setObjectName("SourcePicker")
+        self._source_combo.setToolTip("Choose which media player AdaptiveEQ listens to")
+        self._source_combo.currentIndexChanged.connect(self._on_source_selected)
+        src_row.addWidget(src_lbl)
+        src_row.addWidget(self._source_combo, 1)
         np_layout.addLayout(src_row)
 
         left_col.addWidget(np_card)
@@ -1007,8 +1031,43 @@ class AdaptiveEQWindow(QMainWindow):
             self._seek_lock_until = time.monotonic() + 0.9
             self._controller.seek(target)
 
+    def _on_source_selected(self, index: int) -> None:
+        if index < 0:
+            return
+        source = self._source_combo.itemData(index)
+        if source:
+            self._controller.set_selected_source(str(source))
+            self.refresh_ui()
+
+    def _sync_source_combo(self, state: dict) -> None:
+        if self._source_combo.view().isVisible():
+            return
+        selected = state.get("selected_source", "auto")
+        sources = list(state.get("available_sources", []))
+        if selected != "auto" and selected not in sources:
+            sources.append(selected)
+
+        active_name = state["track"]["player"] if state["track"] else None
+        auto_label = f"Auto ({active_name})" if active_name else "Auto"
+        desired = [("auto", auto_label), *((s, s) for s in sources)]
+
+        existing = [
+            (self._source_combo.itemData(i), self._source_combo.itemText(i))
+            for i in range(self._source_combo.count())
+        ]
+        self._source_combo.blockSignals(True)
+        if existing != desired:
+            self._source_combo.clear()
+            for val, label in desired:
+                self._source_combo.addItem(label, val)
+        idx = self._source_combo.findData(selected)
+        if idx >= 0:
+            self._source_combo.setCurrentIndex(idx)
+        self._source_combo.blockSignals(False)
+
     def _tick_poll(self) -> None:
         state = self._controller.get_state()
+        self._sync_source_combo(state)
         hint = state["track"]["status"] if state["track"] else "Idle"
         self._refresh_progress(hint)
 
@@ -1047,12 +1106,12 @@ class AdaptiveEQWindow(QMainWindow):
         self._auto_btn.setProperty("class", "AutoOn" if state["auto_eq"] else "AutoOff")
         self._repolish(self._auto_btn)
 
+        self._sync_source_combo(state)
         track = state["track"]
         if track:
             self._song_title.setText(track["title"] or track["display_name"])
             self._song_artist.setText(track["artist"] or "Unknown Artist")
             self._song_album.setText(track["album"] or "")
-            self._player_src.setText(f"Source: {track['player']}")
             self._refresh_progress(track["status"])
         else:
             self._refresh_progress("Idle")

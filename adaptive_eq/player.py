@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -57,13 +58,52 @@ def parse_line(line: str) -> Optional[TrackInfo]:
     )
 
 
+def list_players() -> list[str]:
+    """Return unique active MPRIS player names (e.g. ['firefox', 'kdeconnect'])."""
+    try:
+        res = subprocess.run(
+            ["playerctl", "-l"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if res.returncode != 0 or not res.stdout.strip():
+        return []
+
+    seen: list[str] = []
+    for line in res.stdout.splitlines():
+        name = line.strip().split(".")[0]
+        if name and name not in seen:
+            seen.append(name)
+    return seen
+
+
+def get_current_track(player: Optional[str] = None) -> Optional[TrackInfo]:
+    """Fetch the current TrackInfo once for the active or specified player."""
+    cmd = ["playerctl"]
+    if player and player != "auto":
+        cmd.extend(["--player", player])
+    cmd.extend(["metadata", "--format", _FORMAT])
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=1.5, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return parse_line(res.stdout.splitlines()[0])
+
+
 def watch_tracks(
     on_track_change: Callable[[TrackInfo], None],
     player: Optional[str] = None,
+    stop_event: Optional[threading.Event] = None,
 ) -> None:
     """Block and invoke on_track_change whenever the active track changes."""
     cmd = ["playerctl"]
-    if player:
+    if player and player != "auto":
         cmd.extend(["--player", player])
     cmd.extend(["metadata", "--format", _FORMAT, "--follow"])
 
@@ -75,10 +115,20 @@ def watch_tracks(
         bufsize=1,
     )
 
+    if stop_event is not None:
+        def _watch_stop() -> None:
+            stop_event.wait()
+            if process.poll() is None:
+                process.terminate()
+
+        threading.Thread(target=_watch_stop, daemon=True).start()
+
     last_state: Optional[tuple[tuple[str, str], str]] = None
     try:
         assert process.stdout is not None
         for line in process.stdout:
+            if stop_event is not None and stop_event.is_set():
+                break
             track = parse_line(line)
             if track is None:
                 continue
@@ -90,7 +140,8 @@ def watch_tracks(
     except KeyboardInterrupt:
         pass
     finally:
-        process.terminate()
+        if process.poll() is None:
+            process.terminate()
         try:
             process.wait(timeout=2)
         except subprocess.TimeoutExpired:

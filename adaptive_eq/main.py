@@ -5,11 +5,41 @@ from __future__ import annotations
 import argparse
 import sys
 import threading
+from typing import Optional
 
 from adaptive_eq.cache import TrackCache
 from adaptive_eq.controller import AdaptiveEQController
 from adaptive_eq.eq import EasyEffectsEngine
 from adaptive_eq.player import watch_tracks
+
+
+class _ListenerRunner:
+    """Manages the background playerctl watcher and restarts it on source change."""
+
+    def __init__(self, controller: AdaptiveEQController) -> None:
+        self._controller = controller
+        self._lock = threading.Lock()
+        self._stop_event: Optional[threading.Event] = None
+
+    def start(self, source: str = "auto") -> None:
+        with self._lock:
+            if self._stop_event is not None:
+                self._stop_event.set()
+            stop_event = threading.Event()
+            self._stop_event = stop_event
+
+        player = None if source == "auto" else source
+        threading.Thread(
+            target=watch_tracks,
+            args=(self._controller.on_track_change,),
+            kwargs={"player": player, "stop_event": stop_event},
+            daemon=True,
+        ).start()
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._stop_event is not None:
+                self._stop_event.set()
 
 
 def main() -> None:
@@ -32,16 +62,16 @@ def main() -> None:
             watch_tracks(controller.on_track_change)
             return
 
-        listener_thread = threading.Thread(
-            target=watch_tracks,
-            args=(controller.on_track_change,),
-            daemon=True,
-        )
-        listener_thread.start()
+        runner = _ListenerRunner(controller)
+        controller.set_on_source_change(runner.start)
+        runner.start(controller.selected_source)
 
         from adaptive_eq.qt_ui import run_qt_app
 
-        sys.exit(run_qt_app(controller))
+        try:
+            sys.exit(run_qt_app(controller))
+        finally:
+            runner.stop()
 
 
 if __name__ == "__main__":

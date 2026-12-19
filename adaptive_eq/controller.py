@@ -16,7 +16,9 @@ from adaptive_eq.eq import (
 from adaptive_eq.genre import resolve_genre
 from adaptive_eq.player import (
     TrackInfo,
+    get_current_track,
     get_playback_progress,
+    list_players,
     seek_to_position,
     send_player_command,
 )
@@ -38,12 +40,39 @@ class AdaptiveEQController:
         self.gains: list[float] = list(PROFILES["Flat"].gains)
         self.preamp: float = PROFILES["Flat"].preamp
         self.has_override: bool = False
+        self.selected_source: str = "auto"
         self._on_change: Optional[Callable[[], None]] = None
+        self._on_source_change: Optional[Callable[[str], None]] = None
 
     def set_on_change(self, callback: Optional[Callable[[], None]]) -> None:
         self._on_change = callback
 
+    def set_on_source_change(self, callback: Optional[Callable[[str], None]]) -> None:
+        self._on_source_change = callback
+
+    def set_selected_source(self, source: str) -> dict:
+        target = (source or "auto").strip()
+        with self._lock:
+            self.selected_source = target
+        if self._on_source_change is not None:
+            self._on_source_change(target)
+
+        current = get_current_track(None if target == "auto" else target)
+        if current is not None:
+            self.on_track_change(current)
+        elif self._on_change is not None:
+            self._on_change()
+        return self.get_state()
+
+    def _active_player(self) -> Optional[str]:
+        if self.selected_source != "auto":
+            return self.selected_source
+        return self.track.player if self.track else None
+
     def on_track_change(self, track: TrackInfo) -> None:
+        if self.selected_source != "auto" and track.player != self.selected_source:
+            return
+
         same_track = (
             self.track is not None and self.track.track_key == track.track_key
         )
@@ -76,16 +105,13 @@ class AdaptiveEQController:
         )
 
     def media_control(self, action: str) -> bool:
-        player = self.track.player if self.track else None
-        return send_player_command(action, player=player)
+        return send_player_command(action, player=self._active_player())
 
     def seek(self, seconds: float) -> bool:
-        player = self.track.player if self.track else None
-        return seek_to_position(seconds, player=player)
+        return seek_to_position(seconds, player=self._active_player())
 
     def get_progress(self) -> tuple[float, float, str]:
-        player = self.track.player if self.track else None
-        return get_playback_progress(player=player)
+        return get_playback_progress(player=self._active_player())
 
     def _apply_for_current_locked(
         self,
@@ -203,6 +229,8 @@ class AdaptiveEQController:
                 "band_labels": BAND_LABELS,
                 "profiles": list(PROFILES.keys()),
                 "easyeffects_running": self._engine.is_running(),
+                "selected_source": self.selected_source,
+                "available_sources": list_players(),
                 "summary": {
                     "unique_tracks": unique_tracks,
                     "total_plays": total_plays,
