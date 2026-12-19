@@ -151,48 +151,53 @@ def watch_tracks(
 def get_playback_progress(player: Optional[str] = None) -> tuple[float, float, str]:
     """Return (position_sec, duration_sec, status) from playerctl, or (0.0, 0.0, 'Idle')."""
     base = ["playerctl"]
-    if player:
+    if player and player != "auto":
         base.extend(["--player", player])
 
     status = "Idle"
     dur_sec = 0.0
-    pos_sec = 0.0
+    pos_sec: Optional[float] = None
 
     try:
         meta = subprocess.run(
-            [*base, "metadata", "--format", "{{status}}\x1f{{mpris:length}}"],
+            [*base, "metadata", "--format", "{{status}}\x1f{{mpris:length}}\x1f{{position}}"],
             capture_output=True,
             text=True,
-            timeout=1.5,
+            timeout=2.5,
             check=False,
         )
         if meta.returncode == 0 and meta.stdout.strip():
-            parts = meta.stdout.strip().split("\x1f")
-            if len(parts) == 2:
+            parts = meta.stdout.strip().splitlines()[0].split("\x1f")
+            if len(parts) == 3:
                 status = parts[0].strip() or "Idle"
                 len_raw = parts[1].strip()
+                pos_raw = parts[2].strip()
                 if len_raw:
                     dur_sec = max(0.0, float(len_raw) / 1_000_000.0)
+                if pos_raw:
+                    pos_sec = max(0.0, float(pos_raw) / 1_000_000.0)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
 
-    # Query `playerctl position` directly (returns seconds) as it's more reliable than {{position}}
-    try:
-        pos_res = subprocess.run(
-            [*base, "position"],
-            capture_output=True,
-            text=True,
-            timeout=1.5,
-            check=False,
-        )
-        if pos_res.returncode == 0 and pos_res.stdout.strip():
-            pos_sec = max(0.0, float(pos_res.stdout.strip()))
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        pass
+    # Fallback to `playerctl position` (seconds) only if metadata didn't include {{position}}
+    if pos_sec is None:
+        try:
+            pos_res = subprocess.run(
+                [*base, "position"],
+                capture_output=True,
+                text=True,
+                timeout=2.5,
+                check=False,
+            )
+            if pos_res.returncode == 0 and pos_res.stdout.strip():
+                pos_sec = max(0.0, float(pos_res.stdout.strip().splitlines()[0]))
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
 
+    final_pos = pos_sec if pos_sec is not None else 0.0
     if dur_sec > 0.0:
-        pos_sec = min(pos_sec, dur_sec)
-    return (pos_sec, dur_sec, status)
+        final_pos = min(final_pos, dur_sec)
+    return (final_pos, dur_sec, status)
 
 
 def send_player_command(action: str, player: Optional[str] = None) -> bool:

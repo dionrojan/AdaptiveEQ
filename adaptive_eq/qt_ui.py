@@ -1101,8 +1101,11 @@ class AdaptiveEQWindow(QMainWindow):
             return
         source = self._source_combo.itemData(index)
         if source:
+            self._seek_lock_until = 0.0
+            self._duration_sec = 0.0
             self._controller.set_selected_source(str(source))
             self.refresh_ui()
+            QTimer.singleShot(250, self._tick_poll)
 
     def _sync_source_combo(self, state: dict) -> None:
         if self._source_combo.view().isVisible():
@@ -1140,6 +1143,9 @@ class AdaptiveEQWindow(QMainWindow):
         if time.monotonic() < self._seek_lock_until:
             return
         pos, dur, live_status = self._controller.get_progress()
+        # Ignore transient Idle/0.0 responses (e.g., playerctl timeout while switching sources)
+        if live_status == "Idle" and dur <= 0.0 and self._duration_sec > 0.0:
+            return
         self._duration_sec = dur
         status = live_status if live_status != "Idle" else status_hint
         playing = status.lower() == "playing"
