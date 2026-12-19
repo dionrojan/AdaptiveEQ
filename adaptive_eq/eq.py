@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -120,6 +121,9 @@ class EasyEffectsEngine:
         self.output_dir = output_dir or (Path.home() / ".local" / "share" / "easyeffects" / "output")
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self._last_loaded: Optional[str] = None
+        self._pending_slug: Optional[str] = None
+        self._loader_lock = threading.Lock()
+        self._loader_active = False
         self.ensure_presets_exist()
 
     def ensure_presets_exist(self) -> None:
@@ -177,19 +181,35 @@ class EasyEffectsEngine:
         return self._load_preset(slug)
 
     def _load_preset(self, slug: str) -> bool:
+        """Schedule EasyEffects preset load in a single background worker (latest wins)."""
         if slug == self._last_loaded:
             return True
-        try:
-            res = subprocess.run(
-                ["easyeffects", "-l", slug],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3,
-                check=False,
-            )
-            if res.returncode == 0:
-                self._last_loaded = slug
+        with self._loader_lock:
+            self._pending_slug = slug
+            if self._loader_active:
                 return True
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        return False
+            self._loader_active = True
+
+        threading.Thread(target=self._run_loader, daemon=True).start()
+        return True
+
+    def _run_loader(self) -> None:
+        while True:
+            with self._loader_lock:
+                slug = self._pending_slug
+                self._pending_slug = None
+                if slug is None:
+                    self._loader_active = False
+                    return
+            try:
+                res = subprocess.run(
+                    ["easyeffects", "-l", slug],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=3,
+                    check=False,
+                )
+                if res.returncode == 0:
+                    self._last_loaded = slug
+            except (OSError, subprocess.TimeoutExpired):
+                pass

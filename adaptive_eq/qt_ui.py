@@ -176,6 +176,9 @@ QPushButton.PrimaryBtn {
 QPushButton.PrimaryBtn:hover {
     background-color: #F0CA14;
 }
+QPushButton.PrimaryBtn:pressed {
+    background-color: #C4A300;
+}
 QPushButton.SecondaryBtn {
     background-color: #13162C;
     color: #94A3B8;
@@ -188,6 +191,10 @@ QPushButton.SecondaryBtn {
 QPushButton.SecondaryBtn:hover {
     color: #F1F5F9;
     border: 1px solid #2A3347;
+}
+QPushButton.SecondaryBtn:pressed {
+    background-color: #1E2444;
+    color: #F1F5F9;
 }
 QSlider::groove:vertical {
     background: #232B3D;
@@ -595,7 +602,7 @@ class AdaptiveEQWindow(QMainWindow):
         self._bridge.state_changed.connect(self.refresh_ui)
         self._slider_debounce = QTimer(self)
         self._slider_debounce.setSingleShot(True)
-        self._slider_debounce.setInterval(90)
+        self._slider_debounce.setInterval(180)
         self._slider_debounce.timeout.connect(self._commit_slider_gains)
 
         self.setWindowTitle("AdaptiveEQ")
@@ -852,18 +859,18 @@ class AdaptiveEQWindow(QMainWindow):
 
         actions_row = QHBoxLayout()
         actions_row.setSpacing(8)
-        btn_save = QPushButton("Save EQ")
-        btn_save.setToolTip("Save current EQ for this song")
-        btn_save.setProperty("class", "PrimaryBtn")
-        btn_save.clicked.connect(self._save_override)
+        self._btn_save = QPushButton("Save EQ")
+        self._btn_save.setToolTip("Save current EQ for this song")
+        self._btn_save.setProperty("class", "PrimaryBtn")
+        self._btn_save.clicked.connect(self._save_override)
 
-        btn_reset = QPushButton("Reset")
-        btn_reset.setToolTip("Reset to genre default")
-        btn_reset.setProperty("class", "SecondaryBtn")
-        btn_reset.clicked.connect(self._clear_override)
+        self._btn_reset = QPushButton("Reset")
+        self._btn_reset.setToolTip("Reset to genre default")
+        self._btn_reset.setProperty("class", "SecondaryBtn")
+        self._btn_reset.clicked.connect(self._clear_override)
 
-        actions_row.addWidget(btn_save, 2)
-        actions_row.addWidget(btn_reset, 1)
+        actions_row.addWidget(self._btn_save, 2)
+        actions_row.addWidget(self._btn_reset, 1)
         gp_layout.addLayout(actions_row)
 
         left_col.addWidget(gp_card, 1)
@@ -924,6 +931,7 @@ class AdaptiveEQWindow(QMainWindow):
             slider.setSingleStep(1)
             slider.setMinimumHeight(210)
             slider.valueChanged.connect(lambda val, i=idx: self._on_slider_moved(i, val))
+            slider.sliderReleased.connect(self._commit_slider_gains)
 
             freq_lbl = QLabel(freq)
             freq_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1096,27 +1104,59 @@ class AdaptiveEQWindow(QMainWindow):
         self._curve_widget.set_gains([s.value() / 2.0 for s in self._sliders])
         self._slider_debounce.start()
 
+    def _refresh_eq_controls_only(self) -> None:
+        """Fast in-memory UI update for EQ sliders/pills (zero subprocess calls)."""
+        self._preamp_val.setText(f"{self._controller.preamp:.1f} dB")
+        if self._controller.has_override:
+            self._profile_val.setText(f"{self._controller.active_profile} ★")
+            self._profile_val.setStyleSheet(f"color: {_GOLD}; font-size: 16px; font-weight: 700; border: none;")
+        else:
+            self._profile_val.setText(self._controller.active_profile)
+            self._profile_val.setStyleSheet("color: #F1F5F9; font-size: 16px; font-weight: 700; border: none;")
+
+        for i, db in enumerate(self._controller.gains):
+            slider = self._sliders[i]
+            if not slider.isSliderDown():
+                slider.blockSignals(True)
+                slider.setValue(int(round(db * 2)))
+                slider.blockSignals(False)
+            self._style_slider(i, db)
+        self._curve_widget.set_gains(self._controller.gains)
+
+        for name, btn in self._preset_buttons.items():
+            btn.setProperty("class", "PillActive" if self._controller.active_profile == name else "Pill")
+            self._repolish(btn)
+
+    def _flash_button(self, btn: QPushButton, temp_text: str, orig_text: str) -> None:
+        btn.setText(temp_text)
+        QTimer.singleShot(1100, lambda: btn.setText(orig_text))
+
     def _commit_slider_gains(self) -> None:
+        self._slider_debounce.stop()
         gains = [s.value() / 2.0 for s in self._sliders]
         self._controller.set_custom_gains(gains)
-        self.refresh_ui()
+        self._refresh_eq_controls_only()
 
     def _toggle_auto(self) -> None:
-        state = self._controller.get_state()
-        self._controller.set_auto_eq(not state["auto_eq"])
-        self.refresh_ui()
+        self._controller.set_auto_eq(not self._controller.auto_eq)
+        self._auto_btn.setText(f"AUTO EQ: {'ON' if self._controller.auto_eq else 'OFF'}")
+        self._auto_btn.setProperty("class", "AutoOn" if self._controller.auto_eq else "AutoOff")
+        self._repolish(self._auto_btn)
+        self._refresh_eq_controls_only()
 
     def _select_preset(self, profile: str) -> None:
         self._controller.select_profile(profile)
-        self.refresh_ui()
+        self._refresh_eq_controls_only()
 
     def _save_override(self) -> None:
         self._controller.save_override()
-        self.refresh_ui()
+        self._refresh_eq_controls_only()
+        self._flash_button(self._btn_save, "Saved ✓", "Save EQ")
 
     def _clear_override(self) -> None:
         self._controller.clear_override()
-        self.refresh_ui()
+        self._refresh_eq_controls_only()
+        self._flash_button(self._btn_reset, "Reset ✓", "Reset")
 
     def _media_action(self, action: str) -> None:
         self._controller.media_control(action)

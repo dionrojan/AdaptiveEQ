@@ -188,12 +188,10 @@ class AdaptiveEQController:
 
     def clear_override(self) -> dict:
         with self._lock:
-            if self.track is None:
-                return self.get_state()
-            self._cache.clear_override(self.track)
+            if self.track is not None:
+                self._cache.clear_override(self.track)
             self.has_override = False
-            if self.auto_eq:
-                self._apply_for_current_locked(None)
+            self._apply_for_current_locked(None)
         return self.get_state()
 
     def get_state(self) -> dict:
