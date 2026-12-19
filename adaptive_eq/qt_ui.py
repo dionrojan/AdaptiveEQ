@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from adaptive_eq.controller import AdaptiveEQController
+from adaptive_eq.visualizer import NUM_BANDS, AudioSpectrumMonitor
 
 _GOLD = "#DFBA00"
 _PURPLE = "#8B5CF6"
@@ -264,6 +265,63 @@ QComboBox#SourcePicker QAbstractItemView {
 
 class _SignalBridge(QObject):
     state_changed = Signal()
+    spectrum_ready = Signal(list)
+
+
+class SpectrumVisualizerWidget(QWidget):
+    """Real-time LED dot-matrix audio spectrum analyzer."""
+
+    def __init__(self, num_bands: int = NUM_BANDS, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._bands: list[float] = [0.0] * num_bands
+        self.setMinimumHeight(96)
+
+    def set_bands(self, bands: list[float]) -> None:
+        self._bands = list(bands)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        p.setBrush(QColor("#06070B"))
+        p.setPen(QPen(QColor("#1A2234"), 1))
+        p.drawRoundedRect(rect, 8, 8)
+
+        cols = len(self._bands)
+        if cols == 0:
+            return
+
+        pad_x = 12.0
+        pad_y = 10.0
+        usable_w = max(1.0, float(self.width()) - 2.0 * pad_x)
+        usable_h = max(1.0, float(self.height()) - 2.0 * pad_y)
+
+        rows = max(6, int(usable_h // 9))
+        col_step = usable_w / cols
+        row_step = usable_h / rows
+        dot_r = min(2.4, min(col_step, row_step) * 0.28)
+
+        p.setPen(Qt.PenStyle.NoPen)
+        for c, val in enumerate(self._bands):
+            cx = pad_x + (c + 0.5) * col_step
+            lit_rows = int(round(max(0.0, min(1.0, val)) * rows))
+            for r in range(rows):
+                # r=0 is bottom row, r=rows-1 is top peak row
+                cy = self.height() - pad_y - (r + 0.5) * row_step
+                if r < lit_rows:
+                    ratio = r / max(1, rows - 1)
+                    if ratio > 0.78:
+                        color = QColor(_PURPLE)
+                    elif ratio > 0.55:
+                        color = QColor("#22D3EE")
+                    else:
+                        color = QColor(_GOLD)
+                else:
+                    color = QColor("#121824")
+                p.setBrush(color)
+                p.drawEllipse(QPointF(cx, cy), dot_r, dot_r)
 
 
 class _LogoWidget(QWidget):
@@ -536,6 +594,12 @@ class AdaptiveEQWindow(QMainWindow):
         self._setup_tray()
         self.refresh_ui()
 
+        self._spectrum_monitor = AudioSpectrumMonitor(
+            on_bands=self._bridge.spectrum_ready.emit
+        )
+        self._bridge.spectrum_ready.connect(self._visualizer.set_bands)
+        self._spectrum_monitor.start()
+
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(1000)
         self._poll_timer.timeout.connect(self._tick_poll)
@@ -740,7 +804,8 @@ class AdaptiveEQWindow(QMainWindow):
         gb_layout.addWidget(self._profile_val)
         gp_layout.addWidget(genre_box)
 
-        gp_layout.addStretch()
+        self._visualizer = SpectrumVisualizerWidget()
+        gp_layout.addWidget(self._visualizer, 1)
 
         actions_row = QHBoxLayout()
         actions_row.setSpacing(8)
@@ -1194,6 +1259,7 @@ def run_qt_app(controller: AdaptiveEQController) -> int:
     def _cleanup() -> None:
         window._poll_timer.stop()
         window._wave_timer.stop()
+        window._spectrum_monitor.stop()
         if window._tray is not None:
             window._tray.hide()
 
