@@ -1155,11 +1155,13 @@ class AdaptiveEQWindow(QMainWindow):
         self.raise_()
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        if self._tray is not None and self._tray.isVisible():
-            self.hide()
-            event.ignore()
-            return
-        super().closeEvent(event)
+        self._poll_timer.stop()
+        self._wave_timer.stop()
+        self._spectrum_monitor.stop()
+        if self._tray is not None:
+            self._tray.hide()
+        event.accept()
+        QApplication.quit()
 
     def _switch_tab(self, index: int) -> None:
         self._stack.setCurrentIndex(index)
