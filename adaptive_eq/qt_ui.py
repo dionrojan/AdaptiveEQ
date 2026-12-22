@@ -39,47 +39,47 @@ _PURPLE = "#8B5CF6"
 
 _STYLESHEET = """
 QMainWindow, QWidget#Root {
-    background-color: #000000;
+    background-color: #0F1115;
     color: #F1F5F9;
     font-family: Inter, "Noto Sans", sans-serif;
 }
 QFrame#TopBar {
-    background-color: #000000;
+    background-color: #14171D;
     border: 5px solid #2A3347;
     border-radius: 12px;
 }
 QFrame#NowPlayingCard {
-    background-color: #000000;
-    border: 4px solid #121B33;
+    background-color: #14171D;
+    border: 4px solid #202838;
     border-radius: 5px;
 }
 QFrame#GenreCard {
-    background-color: #000000;
-    border: 5px solid #101624;
+    background-color: #14171D;
+    border: 5px solid #1E2432;
     border-radius: 7px;
 }
 QFrame#RightEQCard {
-    background-color: #000000;
-    border: 5px solid #101726;
+    background-color: #14171D;
+    border: 5px solid #1E2534;
     border-radius: 5px;
 }
 QFrame#EQCanvasBox {
-    background-color: #06070B;
-    border: 1px solid #FFFFFF;
+    background-color: #101319;
+    border: 1px solid #DCE2EC;
     border-radius: 5px;
 }
 QFrame.Panel {
-    background-color: #000000;
+    background-color: #14171D;
     border: 1px solid #2A3347;
     border-radius: 10px;
 }
 QFrame.SubBox {
-    background-color: #040A17;
+    background-color: #191D25;
     border: none;
     border-radius: 8px;
 }
 QFrame#DetectedGenreBox {
-    background-color: #090B0F;
+    background-color: #191D25;
     border: none;
     border-radius: 8px;
 }
@@ -229,15 +229,15 @@ QProgressBar::chunk {
     border-radius: 4px;
 }
 QTableWidget {
-    background-color: #040A17;
+    background-color: #191D25;
     border: 1px solid #2A3347;
     border-radius: 8px;
-    gridline-color: #1A2234;
+    gridline-color: #232A38;
     color: #F1F5F9;
     font-size: 12px;
 }
 QHeaderView::section {
-    background-color: #090B0F;
+    background-color: #14171D;
     color: #94A3B8;
     border: none;
     padding: 6px 8px;
@@ -245,7 +245,7 @@ QHeaderView::section {
     font-size: 11px;
 }
 QComboBox#SourcePicker {
-    background-color: #090B0F;
+    background-color: #191D25;
     color: #F1F5F9;
     border: 1px solid #2A3347;
     border-radius: 7px;
@@ -265,7 +265,7 @@ QComboBox#SourcePicker::down-arrow {
     image: none;
 }
 QComboBox#SourcePicker QAbstractItemView {
-    background-color: #090B0F;
+    background-color: #191D25;
     color: #F1F5F9;
     border: 1px solid #2A3347;
     selection-background-color: #164E63;
@@ -312,8 +312,8 @@ class SpectrumVisualizerWidget(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         rect = self.rect().adjusted(1, 1, -1, -1)
-        p.setBrush(QColor("#06070B"))
-        p.setPen(QPen(QColor("#1A2234"), 1))
+        p.setBrush(QColor("#101319"))
+        p.setPen(QPen(QColor("#232A38"), 1))
         p.drawRoundedRect(rect, 8, 8)
 
         cols = len(self._bands)
@@ -346,7 +346,7 @@ class SpectrumVisualizerWidget(QWidget):
                     else:
                         color = QColor(_GOLD)
                 else:
-                    color = QColor("#121824")
+                    color = QColor("#1C222E")
                 p.setBrush(color)
                 p.drawEllipse(QPointF(cx, cy), dot_r, dot_r)
 
@@ -789,7 +789,7 @@ class AdaptiveEQWindow(QMainWindow):
         src_row.setSpacing(8)
         src_box = QFrame()
         src_box.setStyleSheet(
-            "QFrame { background-color: #090B0F; border: 1px solid #2A3347; border-radius: 7px; }"
+            "QFrame { background-color: #191D25; border: 1px solid #2A3347; border-radius: 7px; }"
         )
         src_box_layout = QHBoxLayout(src_box)
         src_box_layout.setContentsMargins(10, 5, 10, 5)
@@ -824,7 +824,7 @@ class AdaptiveEQWindow(QMainWindow):
 
         genre_tile = QFrame()
         genre_tile.setStyleSheet(
-            "QFrame { background-color: #090B0F; border: 1px solid #1A2234; border-radius: 8px; }"
+            "QFrame { background-color: #191D25; border: 1px solid #262E3E; border-radius: 8px; }"
         )
         gt_layout = QVBoxLayout(genre_tile)
         gt_layout.setContentsMargins(12, 10, 12, 10)
@@ -838,7 +838,7 @@ class AdaptiveEQWindow(QMainWindow):
 
         preset_tile = QFrame()
         preset_tile.setStyleSheet(
-            "QFrame { background-color: #090B0F; border: 1px solid #1A2234; border-radius: 8px; }"
+            "QFrame { background-color: #191D25; border: 1px solid #262E3E; border-radius: 8px; }"
         )
         pt_layout = QVBoxLayout(preset_tile)
         pt_layout.setContentsMargins(12, 10, 12, 10)
