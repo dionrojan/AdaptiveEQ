@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -695,6 +695,7 @@ class AdaptiveEQWindow(QMainWindow):
 
         self._build_ui()
         self._setup_tray()
+        self._setup_shortcuts()
         self.refresh_ui()
 
         self._spectrum_monitor = AudioSpectrumMonitor(
@@ -1111,6 +1112,20 @@ class AdaptiveEQWindow(QMainWindow):
         layout.addWidget(tracks_card, 1)
 
         return page
+
+    def _setup_shortcuts(self) -> None:
+        self._undo_shortcut = QShortcut(QKeySequence("Ctrl+Z"), self)
+        self._undo_shortcut.activated.connect(self._undo_eq)
+        self._redo_shortcut = QShortcut(QKeySequence("Ctrl+Y"), self)
+        self._redo_shortcut.activated.connect(self._redo_eq)
+
+    def _undo_eq(self) -> None:
+        if self._controller.undo():
+            self._refresh_eq_controls_only()
+
+    def _redo_eq(self) -> None:
+        if self._controller.redo():
+            self._refresh_eq_controls_only()
 
     def _setup_tray(self) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():

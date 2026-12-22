@@ -41,8 +41,49 @@ class AdaptiveEQController:
         self.preamp: float = PROFILES["Flat"].preamp
         self.has_override: bool = False
         self.selected_source: str = "auto"
+        self._undo_stack: list[tuple[str, list[float], float]] = []
+        self._redo_stack: list[tuple[str, list[float], float]] = []
         self._on_change: Optional[Callable[[], None]] = None
         self._on_source_change: Optional[Callable[[str], None]] = None
+
+    def _snapshot_locked(self) -> tuple[str, list[float], float]:
+        return (self.active_profile, list(self.gains), self.preamp)
+
+    def _push_undo_locked(self) -> None:
+        snap = self._snapshot_locked()
+        if not self._undo_stack or self._undo_stack[-1] != snap:
+            self._undo_stack.append(snap)
+            if len(self._undo_stack) > 50:
+                self._undo_stack.pop(0)
+        self._redo_stack.clear()
+
+    def _restore_snapshot_locked(self, snap: tuple[str, list[float], float]) -> None:
+        profile, gains, preamp = snap
+        self.active_profile = profile
+        self.gains = list(gains)
+        self.preamp = preamp
+        if profile in PROFILES:
+            self._engine.apply_profile(profile)
+        else:
+            self._engine.apply_custom(self.gains, self.preamp)
+
+    def undo(self) -> bool:
+        with self._lock:
+            if not self._undo_stack:
+                return False
+            self._redo_stack.append(self._snapshot_locked())
+            snap = self._undo_stack.pop()
+            self._restore_snapshot_locked(snap)
+            return True
+
+    def redo(self) -> bool:
+        with self._lock:
+            if not self._redo_stack:
+                return False
+            self._undo_stack.append(self._snapshot_locked())
+            snap = self._redo_stack.pop()
+            self._restore_snapshot_locked(snap)
+            return True
 
     def set_on_change(self, callback: Optional[Callable[[], None]]) -> None:
         self._on_change = callback
@@ -153,6 +194,9 @@ class AdaptiveEQController:
             raise ValueError(f"Unknown profile: {profile_name}")
         prof = PROFILES[profile_name]
         with self._lock:
+            if self.active_profile == prof.name and self.gains == list(prof.gains):
+                return self.get_state()
+            self._push_undo_locked()
             self.active_profile = prof.name
             self.gains = list(prof.gains)
             self.preamp = prof.preamp
@@ -165,6 +209,9 @@ class AdaptiveEQController:
         cleaned = [max(-12.0, min(12.0, round(float(g), 1))) for g in gains]
         preamp = compute_preamp(cleaned)
         with self._lock:
+            if self.active_profile == "Custom" and self.gains == cleaned:
+                return self.get_state()
+            self._push_undo_locked()
             self.active_profile = "Custom"
             self.gains = cleaned
             self.preamp = preamp
@@ -190,6 +237,7 @@ class AdaptiveEQController:
         with self._lock:
             if self.track is not None:
                 self._cache.clear_override(self.track)
+            self._push_undo_locked()
             self.has_override = False
             self._apply_for_current_locked(None)
         return self.get_state()
