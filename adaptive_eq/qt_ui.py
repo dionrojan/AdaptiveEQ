@@ -722,9 +722,18 @@ class AdaptiveEQWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
+
+        root_wrap = QHBoxLayout(root)
+        root_wrap.setContentsMargins(0, 0, 0, 0)
+        root_wrap.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        content = QWidget()
+        content.setObjectName("ContentContainer")
+        content.setMaximumSize(1240, 820)
+        outer = QVBoxLayout(content)
         outer.setContentsMargins(16, 16, 16, 16)
         outer.setSpacing(14)
+        root_wrap.addWidget(content, 1)
 
         # Top Bar
         topbar = QFrame()
@@ -932,6 +941,7 @@ class AdaptiveEQWindow(QMainWindow):
         gp_layout.addLayout(tiles_row)
 
         self._visualizer = SpectrumVisualizerWidget()
+        self._visualizer.setMaximumHeight(160)
         gp_layout.addWidget(self._visualizer, 1)
 
         actions_row = QHBoxLayout()
