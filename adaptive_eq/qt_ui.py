@@ -111,9 +111,10 @@ QPushButton.Pill {
     color: #94A3B8;
     border: 1px solid #2A3347;
     border-radius: 7px;
-    padding: 5px 10px;
+    padding: 5px 12px;
     font-size: 11px;
     font-weight: 500;
+    outline: none;
 }
 QPushButton.Pill:hover {
     border-color: #DFBA00;
@@ -127,6 +128,7 @@ QPushButton.TabInactive {
     padding: 6px 14px;
     font-size: 12px;
     font-weight: 500;
+    outline: none;
 }
 QPushButton.TabInactive:hover {
     border-color: #DFBA00;
@@ -136,19 +138,21 @@ QPushButton.TabActive {
     background-color: #DFBA00;
     color: #081018;
     border: 1px solid #DFBA00;
-    border-radius: 5px;
+    border-radius: 7px;
     padding: 6px 14px;
     font-size: 12px;
     font-weight: 700;
+    outline: none;
 }
 QPushButton.PillActive {
     background-color: #DFBA00;
     color: #081018;
     border: 1px solid #DFBA00;
-    border-radius: 13px;
-    padding: 5px 10px;
+    border-radius: 7px;
+    padding: 5px 12px;
     font-size: 11px;
     font-weight: 700;
+    outline: none;
 }
 QPushButton.AutoOn {
     background-color: #164E63;
@@ -1187,6 +1191,7 @@ class AdaptiveEQWindow(QMainWindow):
         for w in widgets:
             w.style().unpolish(w)
             w.style().polish(w)
+            w.update()
 
     def _style_slider(self, index: int, db: float) -> None:
         lbl = self._db_labels[index]
