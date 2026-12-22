@@ -1150,16 +1150,25 @@ class AdaptiveEQWindow(QMainWindow):
         self._tray = tray
 
     def _show_window(self) -> None:
+        self._spectrum_monitor.start()
+        self._wave_timer.start()
+        self._poll_timer.start()
+        self.refresh_ui()
         self.showNormal()
         self.activateWindow()
         self.raise_()
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        if self._tray is not None and self._tray.isVisible():
+            self._poll_timer.stop()
+            self._wave_timer.stop()
+            self._spectrum_monitor.stop()
+            self.hide()
+            event.ignore()
+            return
         self._poll_timer.stop()
         self._wave_timer.stop()
         self._spectrum_monitor.stop()
-        if self._tray is not None:
-            self._tray.hide()
         event.accept()
         QApplication.quit()
 
