@@ -329,10 +329,10 @@ class SpectrumVisualizerWidget(QWidget):
         usable_w = max(1.0, float(self.width()) - 2.0 * pad_x)
         usable_h = max(1.0, float(self.height()) - 2.0 * pad_y)
 
-        rows = max(6, int(usable_h // 9))
+        rows = min(14, max(6, int(usable_h // 11)))
         col_step = usable_w / cols
         row_step = usable_h / rows
-        dot_r = min(2.4, min(col_step, row_step) * 0.28)
+        dot_r = min(4.2, min(col_step, row_step) * 0.30)
 
         p.setPen(Qt.PenStyle.NoPen)
         for c, val in enumerate(self._bands):
@@ -722,18 +722,9 @@ class AdaptiveEQWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
-
-        root_wrap = QHBoxLayout(root)
-        root_wrap.setContentsMargins(0, 0, 0, 0)
-        root_wrap.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        content = QWidget()
-        content.setObjectName("ContentContainer")
-        content.setMaximumSize(1240, 820)
-        outer = QVBoxLayout(content)
+        outer = QVBoxLayout(root)
         outer.setContentsMargins(16, 16, 16, 16)
         outer.setSpacing(14)
-        root_wrap.addWidget(content, 1)
 
         # Top Bar
         topbar = QFrame()
@@ -786,7 +777,8 @@ class AdaptiveEQWindow(QMainWindow):
         # Now Playing Card
         np_card = QFrame()
         np_card.setObjectName("NowPlayingCard")
-        np_card.setFixedWidth(314)
+        np_card.setMinimumWidth(300)
+        np_card.setMaximumWidth(460)
         np_layout = QVBoxLayout(np_card)
         np_layout.setContentsMargins(16, 16, 16, 16)
         np_layout.setSpacing(14)
@@ -896,7 +888,8 @@ class AdaptiveEQWindow(QMainWindow):
         # Genre & Mapping Card
         gp_card = QFrame()
         gp_card.setObjectName("GenreCard")
-        gp_card.setFixedWidth(314)
+        gp_card.setMinimumWidth(300)
+        gp_card.setMaximumWidth(460)
         gp_layout = QVBoxLayout(gp_card)
         gp_layout.setContentsMargins(16, 16, 16, 16)
         gp_layout.setSpacing(12)
@@ -941,7 +934,6 @@ class AdaptiveEQWindow(QMainWindow):
         gp_layout.addLayout(tiles_row)
 
         self._visualizer = SpectrumVisualizerWidget()
-        self._visualizer.setMaximumHeight(160)
         gp_layout.addWidget(self._visualizer, 1)
 
         actions_row = QHBoxLayout()
@@ -961,7 +953,7 @@ class AdaptiveEQWindow(QMainWindow):
         gp_layout.addLayout(actions_row)
 
         left_col.addWidget(gp_card, 1)
-        layout.addLayout(left_col)
+        layout.addLayout(left_col, 3)
 
         # Right EQ Card
         eq_card = QFrame()
@@ -1057,7 +1049,7 @@ class AdaptiveEQWindow(QMainWindow):
         preset_row.addWidget(self._ee_badge)
         eq_layout.addLayout(preset_row)
 
-        layout.addWidget(eq_card, 1)
+        layout.addWidget(eq_card, 7)
         return page
 
     def _build_stats_page(self) -> QWidget:
