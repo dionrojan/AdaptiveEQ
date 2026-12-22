@@ -6,14 +6,18 @@ import math
 import signal
 import sys
 import time
+from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFrame,
+    QGraphicsBlurEffect,
+    QGraphicsPixmapItem,
+    QGraphicsScene,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
@@ -64,8 +68,8 @@ QFrame#RightEQCard {
     border-radius: 5px;
 }
 QFrame#EQCanvasBox {
-    background-color: #101319;
-    border: 1px solid #DCE2EC;
+    background-color: transparent;
+    border: none;
     border-radius: 5px;
 }
 QFrame.Panel {
@@ -399,6 +403,78 @@ class _AlbumArtWidget(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(_GOLD))
         p.drawEllipse(QPointF(34, 34), 5, 5)
+
+
+_DEFAULT_EQ_WALLPAPER = Path("/home/Dion/Pictures/wallpaper/mountain-range-9842371.jpg")
+
+
+def _blur_pixmap(source: QPixmap, radius: float = 28.0) -> QPixmap:
+    """Pre-blur a QPixmap once using QGraphicsBlurEffect (zero per-frame cost)."""
+    if source.isNull():
+        return source
+    # Downscale slightly before blurring for smoother, faster bokeh-style blur
+    small = source.scaled(
+        900, 600,
+        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    scene = QGraphicsScene()
+    item = QGraphicsPixmapItem(small)
+    blur = QGraphicsBlurEffect()
+    blur.setBlurRadius(radius)
+    blur.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
+    item.setGraphicsEffect(blur)
+    scene.addItem(item)
+
+    result = QPixmap(small.size())
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    scene.render(painter, QRectF(result.rect()), QRectF(small.rect()))
+    painter.end()
+    return result
+
+
+class _EQCanvasBox(QFrame):
+    """Equalizer section frame with a softly blurred wallpaper glass background."""
+
+    def __init__(
+        self,
+        wallpaper_path: Path = _DEFAULT_EQ_WALLPAPER,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("EQCanvasBox")
+        raw = QPixmap(str(wallpaper_path)) if wallpaper_path.exists() else QPixmap()
+        self._blurred = _blur_pixmap(raw, radius=26.0) if not raw.isNull() else QPixmap()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, 5.0, 5.0)
+        p.setClipPath(clip)
+
+        if not self._blurred.isNull():
+            # Scale-to-cover (crop centered)
+            scaled = self._blurred.scaled(
+                self.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            sx = (self.width() - scaled.width()) // 2
+            sy = (self.height() - scaled.height()) // 2
+            p.drawPixmap(sx, sy, scaled)
+            # Dark frosted scrim so sliders/labels stay ultra crisp
+            p.fillRect(self.rect(), QColor(16, 19, 25, 165))
+        else:
+            p.fillRect(self.rect(), QColor("#101319"))
+
+        p.setClipping(False)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor("#DCE2EC"), 1.0))
+        p.drawPath(clip)
 
 
 class EQCurveWidget(QWidget):
@@ -906,8 +982,7 @@ class AdaptiveEQWindow(QMainWindow):
         # EQ Curve & Sliders inside crisp white-bordered #06070B box
         # Put EQCurveWidget and the 10 sliders in the SAME QGridLayout cell (0, 0)
         # so the Bezier wave passes directly through every slider knob.
-        eq_canvas = QFrame()
-        eq_canvas.setObjectName("EQCanvasBox")
+        eq_canvas = _EQCanvasBox()
         canvas_grid = QGridLayout(eq_canvas)
         canvas_grid.setContentsMargins(12, 14, 12, 12)
 
