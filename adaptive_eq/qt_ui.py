@@ -467,7 +467,7 @@ class _EQCanvasBox(QFrame):
             sy = (self.height() - scaled.height()) // 2
             p.drawPixmap(sx, sy, scaled)
             # Dark frosted scrim so sliders/labels stay ultra crisp
-            p.fillRect(self.rect(), QColor(16, 19, 25, 165))
+            p.fillRect(self.rect(), QColor(12, 14, 19, 208))
         else:
             p.fillRect(self.rect(), QColor("#101319"))
 
